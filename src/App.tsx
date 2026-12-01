@@ -149,7 +149,7 @@ export default function App() {
             <span>Ask Anushka</span>
           </div>
           <div className="overflow-hidden rounded-2xl border border-[#2a2a45] bg-[#13131f]/80">
-            <MorphOrb onSubmit={handleAskAnushka} minThinkMs={2200} />
+            <MorphOrb forceMotion onSubmit={handleAskAnushka} minThinkMs={2400} />
           </div>
         </section>
 

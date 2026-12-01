@@ -18,11 +18,12 @@ export interface MorphOrbProps {
   onSubmit?: (text: string) => Promise<string> | string;
   minThinkMs?: number;
   speed?: number;
+  forceMotion?: boolean;
 }
 
 /* ─────────────────────────── geometry ─────────────────────────── */
 const PILL_H = 60, BALL_SMALL = 60, ORB_D = 132, ORB_R = 66, CANVAS = 220;
-const CARD_H = 108;
+const CARD_H = 124;
 const FLY_D = 138;
 const pillW = () => Math.min(560, window.innerWidth - 64);
 const cardW = () => Math.min(340, window.innerWidth - 64);
@@ -828,8 +829,10 @@ export default function MorphOrb(props: MorphOrbProps) {
     if (!root || !mover || !actor || !canvas || !pulse || !status || !form) return;
 
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    reducedRef.current = mq.matches;
-    const onMq = (e: MediaQueryListEvent) => { reducedRef.current = e.matches; };
+    reducedRef.current = propsRef.current.forceMotion ? false : mq.matches;
+    const onMq = (e: MediaQueryListEvent) => {
+      reducedRef.current = propsRef.current.forceMotion ? false : e.matches;
+    };
     mq.addEventListener("change", onMq);
 
     const rt = createRuntime({
