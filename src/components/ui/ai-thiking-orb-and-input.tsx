@@ -24,9 +24,9 @@ export interface MorphOrbProps {
 const PILL_H = 60, BALL_SMALL = 60, ORB_D = 132, ORB_R = 66, CANVAS = 220;
 const CARD_H = 108;
 const FLY_D = 138;
-const pillW = () => Math.min(560, window.innerWidth - 32);
-const cardW = () => Math.min(320, window.innerWidth - 32);
-const homeDy = () => window.innerHeight * 0.54 - 96; // pill centre is 96px above the viewport bottom; stage centre is at top:46%
+const pillW = () => Math.min(560, window.innerWidth - 64);
+const cardW = () => Math.min(340, window.innerWidth - 64);
+const homeDy = () => 135; // pill rests 135px below stage centre (top:46%) inside the 480px container
 
 /* ───────────────────────── math + easing ───────────────────────── */
 type Ease = (t: number) => number;

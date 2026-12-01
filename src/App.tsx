@@ -121,7 +121,7 @@ export default function App() {
       <div className="relative z-10 mx-auto max-w-[960px] px-6 pt-8 pb-20">
         {/* HERO */}
         <section className="pt-16 pb-12 text-center">
-          <div className="mx-auto mb-6 h-24 w-24 overflow-hidden rounded-full border-[3px] border-[#7c6bff] shadow-[0_0_40px_rgba(124,107,255,0.45)]">
+          <div className="mx-auto mb-6 h-24 w-24 animate-[pulse-glow_3s_ease-in-out_infinite] overflow-hidden rounded-full border-[3px] border-[#7c6bff]">
             <img
               src="/avatar.jpg"
               alt="Anushka"

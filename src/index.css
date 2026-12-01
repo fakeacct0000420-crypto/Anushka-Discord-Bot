@@ -96,7 +96,7 @@
 .mo-root {
   position: relative;
   width: 100%;
-  min-height: 450px;
+  min-height: 480px;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -195,20 +195,25 @@
 .mo-aurora {
   position: absolute;
   inset: -40%;
-  opacity: calc(var(--oAur, 1) * 0.45);
+  opacity: calc(var(--oAur, 1) * 0.72);
   pointer-events: none;
-  filter: blur(24px);
-  animation: mo-drift 6s ease-in-out infinite alternate;
+  filter: blur(20px);
+  animation: mo-drift 4s ease-in-out infinite alternate;
 }
 
 .mo-aurora i {
   position: absolute;
   border-radius: 9999px;
 }
-.mo-aurora i:nth-child(1) { width: 55%; height: 120%; left: 0; top: -10%; background: rgba(124, 107, 255, 0.45); }
-.mo-aurora i:nth-child(2) { width: 50%; height: 120%; left: 30%; top: 0; background: rgba(236, 72, 153, 0.35); }
-.mo-aurora i:nth-child(3) { width: 45%; height: 120%; right: 5%; top: -10%; background: rgba(52, 211, 153, 0.3); }
-.mo-aurora i:nth-child(4) { width: 40%; height: 100%; left: 15%; bottom: -20%; background: rgba(167, 139, 250, 0.35); }
+.mo-aurora i:nth-child(1) { width: 55%; height: 120%; left: 0; top: -10%; background: rgba(124, 107, 255, 0.55); }
+.mo-aurora i:nth-child(2) { width: 50%; height: 120%; left: 30%; top: 0; background: rgba(236, 72, 153, 0.42); }
+.mo-aurora i:nth-child(3) { width: 45%; height: 120%; right: 5%; top: -10%; background: rgba(52, 211, 153, 0.38); }
+.mo-aurora i:nth-child(4) { width: 40%; height: 100%; left: 15%; bottom: -20%; background: rgba(167, 139, 250, 0.45); }
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 40px rgba(124, 107, 255, 0.45); }
+  50% { box-shadow: 0 0 70px rgba(124, 107, 255, 0.8); }
+}
 
 .mo-ball {
   position: absolute;
