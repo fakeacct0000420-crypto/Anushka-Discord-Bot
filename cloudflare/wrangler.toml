@@ -1,0 +1,10 @@
+name = "anushka-render-keepalive"
+main = "keepalive-worker.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+# Update this to your live Render Web Service URL + /health
+RENDER_HEALTH_URL = "https://anushka-discord-bot.onrender.com/health"

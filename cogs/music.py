@@ -9,12 +9,16 @@ Requirements:
   FFmpeg must be installed and on your system PATH.
 """
 import asyncio
+import shutil
 import discord
 from discord.ext import commands
 from typing import Optional
+import imageio_ffmpeg
 import yt_dlp
 
 from utils.checks import is_music_dj
+
+FFMPEG_EXE = shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
 
 # yt-dlp options – extract audio only, no playlist (yet)
 YDL_OPTS = {
@@ -81,7 +85,7 @@ class Music(commands.Cog):
         track = mq.queue.pop(0)
         mq.current = track
         try:
-            source = discord.FFmpegPCMAudio(track["url"], **FFMPEG_OPTS)
+            source = discord.FFmpegPCMAudio(track["url"], executable=FFMPEG_EXE, **FFMPEG_OPTS)
             mq.voice_client.play(source, after=lambda _: self._play_next(guild_id))
         except Exception:
             self._play_next(guild_id)
@@ -127,7 +131,7 @@ class Music(commands.Cog):
         else:
             mq.current = track
             try:
-                source = discord.FFmpegPCMAudio(track["url"], **FFMPEG_OPTS)
+                source = discord.FFmpegPCMAudio(track["url"], executable=FFMPEG_EXE, **FFMPEG_OPTS)
                 vc.play(source, after=lambda _: self._play_next(ctx.guild.id))
             except Exception as e:
                 return await ctx.send(embed=self._embed(
