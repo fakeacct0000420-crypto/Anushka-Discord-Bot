@@ -166,7 +166,7 @@ export default function App() {
     cmdCat === "all" ? COMMANDS : COMMANDS.filter((c) => c.cat === cmdCat);
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#09090f] text-slate-100">
+    <div className="relative min-h-screen overflow-x-clip bg-[#09090f] text-slate-100">
       {/* Ambient Mesh Glow */}
       <div className="pointer-events-none fixed -top-56 -left-32 h-[620px] w-[620px] animate-[float-slow_11s_ease-in-out_infinite] rounded-full bg-[#7c6bff]/12 blur-[130px]" />
       <div className="pointer-events-none fixed top-1/3 -right-40 h-[520px] w-[520px] animate-[float-slow_14s_ease-in-out_infinite_reverse] rounded-full bg-emerald-500/8 blur-[130px]" />
@@ -546,7 +546,7 @@ export default function App() {
 
       {/* EPHEMERAL GLASS TOAST */}
       {toast && (
-        <div className="glass-dock fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 animate-[toast-pop_0.2s_ease-out_both] items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-slate-100">
+        <div className="glass-dock fixed bottom-6 left-1/2 z-50 flex animate-[toast-pop_0.2s_ease-out_both] items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-slate-100">
           <Check className="h-3.5 w-3.5 text-emerald-400" />
           <span>{toast}</span>
         </div>
