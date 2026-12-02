@@ -410,13 +410,17 @@ export default function App() {
               );
             })}
 
-            <LightBeamButton
-              onClick={() => window.open(INVITE_URL, "_blank", "noopener,noreferrer")}
-              className="ml-1 px-4 py-1.5 text-xs"
+            <a
+              href={INVITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ml-1 inline-flex"
             >
-              Invite
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </LightBeamButton>
+              <LightBeamButton type="button" className="px-4 py-1.5 text-xs">
+                Invite
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </LightBeamButton>
+            </a>
           </div>
         </nav>
       </header>
@@ -452,14 +456,20 @@ export default function App() {
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-4">
-            <LightBeamButton
-              onClick={() => window.open(INVITE_URL, "_blank", "noopener,noreferrer")}
+            <a
+              href={INVITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex"
             >
-              Invite to Discord
-              <ArrowUpRight className="h-4 w-4" />
-            </LightBeamButton>
+              <LightBeamButton type="button">
+                Invite to Discord
+                <ArrowUpRight className="h-4 w-4" />
+              </LightBeamButton>
+            </a>
 
             <LightBeamButton
+              type="button"
               gradientColors={["#F5F2ED", "#dc2626", "#F5F2ED"]}
               onClick={() => scrollToSection("commands")}
             >
