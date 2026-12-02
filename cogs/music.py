@@ -6,6 +6,7 @@ Supports BOTH YouTube (URLs & search) and Spotify (track/album/playlist links)
 by resolving Spotify metadata and streaming via yt-dlp + FFmpeg.
 """
 import asyncio
+import json
 import logging
 import re
 import shutil
@@ -78,6 +79,55 @@ async def resolve_spotify_query(url: str) -> Optional[dict]:
         return None
 
 
+async def resolve_spotify_playlist(url: str, limit: int = 50) -> list[dict]:
+    """Extract track queries from a public Spotify playlist or album embed page."""
+    match = SPOTIFY_RE.search(url)
+    if not match:
+        return []
+    kind, sid = match.group(1), match.group(2)
+    embed_url = f"https://open.spotify.com/embed/{kind}/{sid}"
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(embed_url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                if resp.status != 200:
+                    return []
+                html = await resp.text()
+    except Exception:
+        return []
+
+    script_match = re.search(
+        r'<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>',
+        html,
+        re.DOTALL,
+    )
+    if not script_match:
+        meta = await resolve_spotify_query(url)
+        if meta and meta.get("title"):
+            return [{"title": meta["title"], "search": f"{meta['title']} audio", "webpage_url": url}]
+        return []
+
+    try:
+        payload = json.loads(script_match.group(1))
+        entity = payload["props"]["pageProps"]["state"]["data"]["entity"]
+        track_list = entity.get("trackList") or []
+    except (KeyError, TypeError, json.JSONDecodeError):
+        return []
+
+    tracks = []
+    for item in track_list[:limit]:
+        title = (item.get("title") or "").strip()
+        subtitle = (item.get("subtitle") or "").strip()
+        if not title:
+            continue
+        display = f"{title} - {subtitle}" if subtitle else title
+        tracks.append({
+            "title": display,
+            "search": f"{display} audio",
+            "webpage_url": url,
+        })
+    return tracks
+
+
 class Music(commands.Cog):
     """Music commands for DJs and music-enabled members (YouTube + Spotify)."""
 
@@ -133,6 +183,67 @@ class Music(commands.Cog):
         )
         return discord.PCMVolumeTransformer(raw, volume=volume)
 
+    async def _extract_playlist(self, query: str, limit: int = 50) -> list[dict]:
+        """Extract up to `limit` tracks from a YouTube or Spotify playlist/album URL."""
+        cleaned = query.strip()
+        sp_match = SPOTIFY_RE.search(cleaned)
+        if sp_match and sp_match.group(1) in ("playlist", "album"):
+            return await resolve_spotify_playlist(cleaned, limit=limit)
+
+        loop = asyncio.get_event_loop()
+        opts = {
+            **YDL_OPTS,
+            "noplaylist": False,
+            "extract_flat": "in_playlist",
+            "playlistend": limit,
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            try:
+                info = await loop.run_in_executor(None, lambda: ydl.extract_info(cleaned, download=False))
+            except yt_dlp.utils.DownloadError:
+                return []
+        if not info:
+            return []
+
+        entries = info.get("entries") or [info]
+        tracks = []
+        for entry in entries[:limit]:
+            if not entry:
+                continue
+            entry_url = entry.get("webpage_url") or entry.get("url") or ""
+            if entry_url and not entry_url.startswith("http"):
+                entry_url = f"https://www.youtube.com/watch?v={entry_url}"
+            title = entry.get("title") or "Unknown Track"
+            if not entry_url:
+                continue
+            tracks.append({
+                "title": title,
+                "search": entry_url,
+                "webpage_url": entry_url,
+            })
+        return tracks
+
+    async def _resolve_and_play(self, guild_id: int, track: dict):
+        """Resolve a lazy playlist track's stream URL and start playback."""
+        mq = self._get_queue(guild_id)
+        if not mq.voice_client or not mq.voice_client.is_connected():
+            mq.current = None
+            return
+        info = await self._extract(track.get("search") or track.get("webpage_url") or track["title"])
+        if not info or "url" not in info:
+            self._play_next(guild_id)
+            return
+        track["url"] = info["url"]
+        track["title"] = info.get("title", track["title"])
+        track["webpage_url"] = info.get("webpage_url", track.get("webpage_url", ""))
+        track["user_agent"] = (info.get("http_headers") or {}).get("User-Agent", "")
+        try:
+            source = self._build_source(track, mq.volume)
+            mq.voice_client.play(source, after=lambda err: self._on_track_end(guild_id, err))
+        except Exception as exc:
+            log.error("Failed to start lazy track in guild %s: %s", guild_id, exc)
+            self._play_next(guild_id)
+
     def _on_track_end(self, guild_id: int, error: Optional[Exception]):
         if error:
             log.error("Voice playback error in guild %s: %s", guild_id, error)
@@ -151,6 +262,9 @@ class Music(commands.Cog):
             return
         track = mq.queue.pop(0)
         mq.current = track
+        if "url" not in track:
+            asyncio.run_coroutine_threadsafe(self._resolve_and_play(guild_id, track), self.bot.loop)
+            return
         try:
             source = self._build_source(track, mq.volume)
             mq.voice_client.play(source, after=lambda err: self._on_track_end(guild_id, err))
@@ -158,25 +272,23 @@ class Music(commands.Cog):
             log.error("Failed to start next track in guild %s: %s", guild_id, exc)
             self._play_next(guild_id)
 
-    # ── playback commands ─────────────────────────────────────────────────
-
-    @commands.hybrid_command(name="play", aliases=["p"])
-    @is_music_dj()
-    async def play(self, ctx: commands.Context, *, query: str):
-        """Play a song from YouTube or Spotify (URL or search terms)."""
+    async def _ensure_vc(self, ctx: commands.Context) -> Optional[discord.VoiceClient]:
+        """Verify voice permissions and connect/move to the caller's voice channel."""
         if not ctx.author.voice:
-            return await ctx.send(embed=self._embed(discord.Color.red(), "❌ Not in VC", "Join a voice channel first."))
+            await ctx.send(embed=self._embed(discord.Color.red(), "❌ Not in VC", "Join a voice channel first."))
+            return None
 
         target_channel = ctx.author.voice.channel
         perms = target_channel.permissions_for(ctx.guild.me)
         if not perms.connect or not perms.speak:
-            return await ctx.send(
+            await ctx.send(
                 embed=self._embed(
                     discord.Color.red(),
                     "❌ Missing Voice Permissions",
                     f"I need **Connect** and **Speak** permissions in {target_channel.mention}.",
                 )
             )
+            return None
 
         mq = self._get_queue(ctx.guild.id)
         vc = ctx.voice_client
@@ -202,6 +314,18 @@ class Music(commands.Cog):
                     "I am currently **server muted** in this VC — unmute me in Discord to hear audio.",
                 )
             )
+        return vc
+
+    # ── playback commands ─────────────────────────────────────────────────
+
+    @commands.hybrid_command(name="play", aliases=["p"])
+    @is_music_dj()
+    async def play(self, ctx: commands.Context, *, query: str):
+        """Play a song from YouTube or Spotify (URL or search terms)."""
+        vc = await self._ensure_vc(ctx)
+        if vc is None:
+            return
+        mq = self._get_queue(ctx.guild.id)
 
         async with ctx.typing():
             info = await self._extract(query)
@@ -260,6 +384,87 @@ class Music(commands.Cog):
                     f"[{track['title']}]({track['webpage_url']})\nRequested by {ctx.author.mention}",
                 )
             )
+
+    @commands.hybrid_command(name="playplaylist", aliases=["pp", "playlist"])
+    @is_music_dj()
+    async def playplaylist(self, ctx: commands.Context, *, query: str):
+        """Play or queue a full YouTube or Spotify playlist/album (up to 50 tracks)."""
+        vc = await self._ensure_vc(ctx)
+        if vc is None:
+            return
+        mq = self._get_queue(ctx.guild.id)
+
+        async with ctx.typing():
+            tracks = await self._extract_playlist(query, limit=50)
+
+        if not tracks:
+            return await ctx.send(
+                embed=self._embed(
+                    discord.Color.red(),
+                    "❌ Playlist Not Found",
+                    "Couldn't load tracks from that YouTube/Spotify playlist.",
+                )
+            )
+
+        for t in tracks:
+            t["requester"] = ctx.author
+
+        if vc.is_playing() or vc.is_paused():
+            mq.queue.extend(tracks)
+            return await ctx.send(
+                embed=self._embed(
+                    discord.Color.blurple(),
+                    "📋 Playlist Queued",
+                    f"Added **{len(tracks)}** track(s) to the queue (Total queued: **{len(mq.queue)}**).",
+                )
+            )
+
+        first = None
+        remaining = list(tracks)
+        async with ctx.typing():
+            while remaining:
+                candidate = remaining.pop(0)
+                info = await self._extract(candidate.get("search") or candidate["webpage_url"])
+                if info and "url" in info:
+                    candidate["url"] = info["url"]
+                    candidate["title"] = info.get("title", candidate["title"])
+                    candidate["webpage_url"] = info.get("webpage_url", candidate.get("webpage_url", ""))
+                    candidate["user_agent"] = (info.get("http_headers") or {}).get("User-Agent", "")
+                    first = candidate
+                    break
+
+        if not first:
+            return await ctx.send(
+                embed=self._embed(
+                    discord.Color.red(),
+                    "❌ Playback Error",
+                    "Could not extract playable audio from any track in that playlist.",
+                )
+            )
+
+        mq.current = first
+        mq.queue.extend(remaining)
+        try:
+            source = self._build_source(first, mq.volume)
+            vc.play(source, after=lambda err: self._on_track_end(ctx.guild.id, err))
+        except Exception as e:
+            log.error("Playlist playback initialization failed: %s", e)
+            return await ctx.send(
+                embed=self._embed(
+                    discord.Color.red(),
+                    "❌ Audio Error",
+                    f"Could not initialize audio playback: `{e}`",
+                )
+            )
+
+        await ctx.send(
+            embed=self._embed(
+                discord.Color.green(),
+                "🎶 Playlist Playing",
+                f"**Now Playing:** [{first['title']}]({first['webpage_url']})\n"
+                f"Queued **{len(remaining)}** more track(s) · Requested by {ctx.author.mention}",
+            )
+        )
 
     @commands.hybrid_command(name="skip", aliases=["s"])
     @is_music_dj()
