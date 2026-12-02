@@ -21,7 +21,7 @@ from aiohttp import web
 load_dotenv()
 
 TOKEN  = os.getenv("DISCORD_TOKEN")
-PREFIX = os.getenv("PREFIX", "!")
+PREFIX = os.getenv("PREFIX", "$")
 
 if not TOKEN:
     raise RuntimeError("DISCORD_TOKEN is not set.  Copy .env.example → .env and fill it in.")
