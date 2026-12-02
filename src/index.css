@@ -599,3 +599,67 @@
   color: #cbd5e1;
   z-index: 20;
 }
+
+/* ───────────────────────── CINE DAILY Signature Motion UI ───────────────────────── */
+.font-anton {
+  font-family: "Anton", sans-serif;
+}
+.font-oswald {
+  font-family: "Oswald", sans-serif;
+}
+
+@keyframes marqueeScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.cine-marquee-wrapper {
+  position: relative;
+  transform: rotate(-1.6deg);
+  background: #d91c24;
+  border-top: 3px dashed #09090b;
+  border-bottom: 3px dashed #09090b;
+  padding: 10px 0;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+.cine-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 18s linear infinite;
+}
+
+.cine-marquee-group {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding-right: 28px;
+  font-family: "Oswald", sans-serif;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #09090b;
+  text-transform: uppercase;
+}
+
+@keyframes spinSlow {
+  to { transform: rotate(360deg); }
+}
+
+.spin-badge {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px dashed #d91c24;
+  background: #141418;
+  color: #F5F2ED;
+  display: grid;
+  place-items: center;
+  font-family: "Anton", sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  animation: spinSlow 11s linear infinite;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  user-select: none;
+}

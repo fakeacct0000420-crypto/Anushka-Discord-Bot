@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import MorphOrb from "@/components/ui/ai-thiking-orb-and-input";
 import { LightBeamButton } from "@/components/ui/light-beam-button";
+import { DeveloperConsole } from "@/components/DeveloperConsole";
 import {
   CATEGORIES,
   COMMANDS,
@@ -47,7 +48,7 @@ interface BotStats {
   timestamp: string;
 }
 
-type NavTab = "overview" | "analytics" | "modules" | "strikes" | "commands";
+type NavTab = "overview" | "analytics" | "modules" | "strikes" | "commands" | "developer";
 
 const INVITE_URL =
   "https://discord.com/oauth2/authorize?client_id=1558027236291121163&permissions=8&scope=bot%20applications.commands";
@@ -215,6 +216,14 @@ export default function App() {
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [selectedStrike, setSelectedStrike] = useState<number>(1);
   const [toast, setToast] = useState<string | null>(null);
+  const [paymentAlert, setPaymentAlert] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("payment") === "failed") {
+      return `Payment failed for ${params.get("plan") || "subscription"} (${params.get("tx") || "tx"}). No charge was applied.`;
+    }
+    return null;
+  });
 
   const fetchStats = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
@@ -339,6 +348,7 @@ export default function App() {
                 { id: "modules", label: "Modules" },
                 { id: "strikes", label: "Strikes" },
                 { id: "commands", label: "Commands" },
+                { id: "developer", label: "Dev Console" },
               ] as const
             ).map((t) => {
               const active = activeTab === t.id;
@@ -749,6 +759,29 @@ export default function App() {
               );
             })}
           </div>
+        </section>
+
+        {/* PREMIUM CHECKOUT, RESILIENCE TESTS & OWNER DEVELOPER DASHBOARD */}
+        <section id="section-developer" className="mb-16 scroll-mt-24">
+          {paymentAlert && (
+            <div className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-red-500/50 bg-[#8B0D1A]/30 px-5 py-3.5 text-xs text-red-200">
+              <span>⚠️ {paymentAlert}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentAlert(null);
+                  window.history.replaceState({}, "", "/");
+                }}
+                className="rounded-lg border border-red-400/30 px-2.5 py-1 text-[11px] hover:bg-red-500/20"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          <DeveloperConsole
+            onPaymentRedirect={(msg) => setPaymentAlert(msg)}
+            onToast={showToast}
+          />
         </section>
 
         {/* COLOR PALETTE & FOOTER */}
