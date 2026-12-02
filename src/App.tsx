@@ -883,7 +883,7 @@ export default function App() {
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-              className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl overflow-y-auto border-l border-red-500/30 bg-[#0B0B0B]/95 p-5 shadow-2xl backdrop-blur-xl sm:p-7"
+              className="fixed inset-y-0 right-0 z-50 w-full max-w-6xl overflow-y-auto border-l border-red-500/30 bg-[#0B0B0B]/95 p-4 shadow-2xl backdrop-blur-xl sm:p-6"
             >
               <div className="mb-5 flex items-center justify-between border-b border-white/[0.08] pb-4">
                 <div className="flex items-center gap-2.5">
