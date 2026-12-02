@@ -126,9 +126,15 @@ export function DeveloperConsole({
           elapsedMs: Date.now() - mountTimeRef.current,
         }),
       });
-      const data = await r.json();
-      if (!r.ok) {
-        setAuthError(data.error || "Authentication failed.");
+      const raw = await r.text();
+      let data: { error?: string; token?: string } = {};
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        data = { error: raw || `HTTP ${r.status}` };
+      }
+      if (!r.ok || !data.token) {
+        setAuthError(data.error || `Authentication failed (HTTP ${r.status}).`);
         return;
       }
       sessionStorage.setItem("anushka_dev_jwt", data.token);

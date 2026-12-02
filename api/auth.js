@@ -105,33 +105,37 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const hash = process.env.ADMIN_PASSWORD_HASH;
-  let valid = false;
-  if (hash) {
-    valid = await bcrypt.compare(password, hash);
-  } else {
-    // Fallback for local/preview owner key if ADMIN_PASSWORD_HASH isn't set yet
-    const fallbackKey = process.env.DEV_ACCESS_KEY || "anushka-owner-dev";
-    valid = password === fallbackKey;
+  try {
+    const hash = process.env.ADMIN_PASSWORD_HASH;
+    let valid = false;
+    if (hash) {
+      valid = await bcrypt.compare(password, hash);
+    } else {
+      const fallbackKey = process.env.DEV_ACCESS_KEY || "anushka-owner-dev";
+      valid = password === fallbackKey;
+    }
+
+    if (!valid) {
+      await logEvent("security_attack", "warn", "Failed developer login attempt", { ip });
+      await new Promise((r) => setTimeout(r, 600));
+      return res.status(401).json({ error: "Invalid owner credentials." });
+    }
+
+    const token = sign({
+      sub: ownerId || "owner",
+      role: "developer",
+      ownerOnly: true,
+    });
+
+    await logEvent("auth_success", "info", "Owner authenticated to Developer Dashboard", { ip });
+    return res.status(200).json({
+      token,
+      expiresIn: "8h",
+      role: "developer",
+      ownerOnly: true,
+    });
+  } catch (err) {
+    console.error("[/api/auth]", err);
+    return res.status(500).json({ error: `Auth error: ${err.message}` });
   }
-
-  if (!valid) {
-    await logEvent("security_attack", "warn", "Failed developer login attempt", { ip });
-    await new Promise((r) => setTimeout(r, 600));
-    return res.status(401).json({ error: "Invalid owner credentials." });
-  }
-
-  const token = sign({
-    sub: ownerId || "owner",
-    role: "developer",
-    ownerOnly: true,
-  });
-
-  await logEvent("auth_success", "info", "Owner authenticated to Developer Dashboard", { ip });
-  return res.status(200).json({
-    token,
-    expiresIn: "8h",
-    role: "developer",
-    ownerOnly: true,
-  });
 };
