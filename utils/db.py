@@ -33,6 +33,10 @@ except Exception as e:
 db = _client[MONGO_DB]
 
 # Collections – add new ones here as the bot grows
-servers_col = db["servers"]   # Per-guild config (roles, prefix, settings)
-warns_col   = db["warns"]     # Strike / warning records
-antinuke_col = db["antinuke"] # Antinuke event logs
+servers_col   = db["servers"]    # Per-guild config (roles, prefix, settings)
+warns_col     = db["warns"]      # Strike / warning records
+antinuke_col  = db["antinuke"]   # Antinuke event logs
+economy_col   = db["economy"]    # User wallet & bank balances
+family_col    = db["family"]     # Marriage & adoption relationships
+tags_col      = db["tags"]       # Per-guild custom tags
+giveaways_col = db["giveaways"]  # Active & past giveaways

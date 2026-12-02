@@ -13,12 +13,16 @@ import shutil
 import discord
 from discord.ext import commands
 from typing import Optional
-import imageio_ffmpeg
 import yt_dlp
+
+try:
+    import imageio_ffmpeg
+except ImportError:
+    imageio_ffmpeg = None
 
 from utils.checks import is_music_dj
 
-FFMPEG_EXE = shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
+FFMPEG_EXE = shutil.which("ffmpeg") or (imageio_ffmpeg.get_ffmpeg_exe() if imageio_ffmpeg else "ffmpeg")
 
 # yt-dlp options – extract audio only, no playlist (yet)
 YDL_OPTS = {

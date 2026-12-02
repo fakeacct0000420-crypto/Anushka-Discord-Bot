@@ -1,16 +1,16 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* ───────────────────────── Browser Surfaces & Theme ───────────────────────── */
+/* ───────────────────────── Browser Surfaces & Heist Theme ───────────────────────── */
 @layer base {
   html {
-    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-family: "DM Sans", "Poppins", system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
     color-scheme: dark;
   }
 
   h1, h2, h3, .font-display {
-    font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+    font-family: "Poppins", "DM Sans", sans-serif;
   }
 
   code, pre, .font-mono {
@@ -18,7 +18,7 @@
   }
 
   ::selection {
-    background: rgba(124, 107, 255, 0.35);
+    background: rgba(85, 120, 208, 0.38);
     color: #ffffff;
   }
 
@@ -27,40 +27,86 @@
     height: 8px;
   }
   ::-webkit-scrollbar-track {
-    background: #09090f;
+    background: #0a0a0a;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(124, 107, 255, 0.28);
+    background: rgba(34, 52, 125, 0.55);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(124, 107, 255, 0.5);
+    background: rgba(85, 120, 208, 0.75);
   }
 }
 
-/* ───────────────────────── Ephemeral Glass & Motion ───────────────────────── */
-.glass-panel {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.055) 0%,
-    rgba(255, 255, 255, 0.02) 100%
-  );
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+/* ───────────────────────── Heist Cobalt Obsidian Glass ───────────────────────── */
+.heist-card {
+  background:
+    radial-gradient(ellipse 70% 50% at 15% 0%, rgba(34, 52, 125, 0.16) 0%, transparent 65%),
+    linear-gradient(160deg, rgba(13, 12, 30, 0.34) 0%, rgba(7, 7, 20, 0.38) 100%);
+  border: 1px solid rgba(34, 52, 125, 0.22);
   box-shadow:
-    0 12px 40px -12px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    inset 0 1px 0 rgba(34, 52, 125, 0.14),
+    0 10px 28px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.heist-card:hover {
+  border-color: rgba(85, 120, 208, 0.42);
 }
 
 .glass-dock {
-  background: rgba(12, 12, 20, 0.72);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(10, 10, 14, 0.82);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(34, 52, 125, 0.28);
   box-shadow:
-    0 16px 48px -12px rgba(0, 0, 0, 0.7),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    inset 0 1px 0 rgba(168, 197, 242, 0.08),
+    0 16px 40px rgba(0, 0, 0, 0.65);
+}
+
+.btn-heist-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(68, 100, 220, 1) 0%, rgba(20, 29, 70, 1) 100%);
+  border: 1px solid rgba(90, 120, 235, 0.5);
+  box-shadow: 0 8px 24px rgba(34, 52, 125, 0.45);
+}
+.btn-heist-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.2) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.65s ease;
+}
+.btn-heist-primary:hover::after {
+  transform: translateX(120%);
+}
+
+.btn-heist-glass {
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.btn-heist-glass:hover {
+  border-color: rgba(168, 197, 242, 0.28);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.heist-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  border-radius: 100px;
+  background: rgba(34, 52, 125, 0.14);
+  border: 1px solid rgba(34, 52, 125, 0.28);
+  color: #a8c5f2;
+}
+
+.heist-stat-num {
+  background: linear-gradient(180deg, #ffffff 0%, #f0f0f0 55%, #b8c2d6 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
 
 @keyframes float-slow {
