@@ -10,6 +10,10 @@ const {
   checkRateLimit,
   logEvent,
   getEvents,
+  recordPurchase,
+  counters,
+  encryptField,
+  setSecurityHeaders,
   idempotencyMap,
   transactions,
 } = require("../lib/events");
@@ -23,12 +27,14 @@ const CORS_HEADERS = {
 const PLANS = {
   pro: { name: "Anushka Pro", priceCents: 499, slotsRemaining: 25 },
   ultra: { name: "Anushka Ultra", priceCents: 999, slotsRemaining: 10 },
+  enterprise: { name: "Anushka Enterprise", priceCents: 2499, slotsRemaining: 5 },
   soldout: { name: "Founder Lifetime", priceCents: 2999, slotsRemaining: 0 },
 };
 
 const SUSPICIOUS_RE = /(<script|union\s+select|\$where|\$ne|drop\s+table|\.\.\/)/i;
 
 module.exports = async function handler(req, res) {
+  setSecurityHeaders(res);
   if (req.method === "OPTIONS") return res.status(204).set(CORS_HEADERS).end();
   Object.entries(CORS_HEADERS).forEach(([k, v]) => res.setHeader(k, v));
 
@@ -45,6 +51,7 @@ module.exports = async function handler(req, res) {
       events,
       transactions: Array.from(transactions.values()).slice(0, 30),
       plans: PLANS,
+      counters,
       timestamp: new Date().toISOString(),
     });
   }
@@ -225,6 +232,7 @@ module.exports = async function handler(req, res) {
     }
 
     // 8. Successful subscription checkout
+    const totalPurchased = recordPurchase(planId);
     const newTx = {
       id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       planId,
@@ -232,6 +240,7 @@ module.exports = async function handler(req, res) {
       amountCents: plan.priceCents,
       status: "paid",
       guildId: guildId || "chatter-patter",
+      encryptedReceipt: encryptField(`${planId}:${plan.priceCents}:${guildId || "chatter-patter"}`),
       updatedAt: new Date().toISOString(),
     };
     transactions.set(newTx.id, newTx);
@@ -240,7 +249,7 @@ module.exports = async function handler(req, res) {
     await logEvent(
       "payment_success",
       "info",
-      `Subscription activated: ${plan.name} (${newTx.id})`,
+      `Subscription activated: ${plan.name} (${newTx.id}) · Total plans: ${totalPurchased}`,
       newTx
     );
 
@@ -248,6 +257,7 @@ module.exports = async function handler(req, res) {
       ok: true,
       code: "PAYMENT_SUCCESS",
       transaction: newTx,
+      plansPurchased: totalPurchased,
       message: `${plan.name} activated!`,
     });
   } catch (err) {

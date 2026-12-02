@@ -12,7 +12,12 @@
 
 const bcrypt = require("bcryptjs");
 const { sign, requireAuth } = require("../lib/jwt");
-const { checkRateLimit, logEvent } = require("../lib/events");
+const {
+  checkRateLimit,
+  logEvent,
+  recordLogin,
+  setSecurityHeaders,
+} = require("../lib/events");
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -23,6 +28,7 @@ const CORS_HEADERS = {
 const SUSPICIOUS_RE = /(<script|union\s+select|\$where|\$ne|drop\s+table)/i;
 
 module.exports = async function handler(req, res) {
+  setSecurityHeaders(res);
   if (req.method === "OPTIONS") return res.status(204).set(CORS_HEADERS).end();
   Object.entries(CORS_HEADERS).forEach(([k, v]) => res.setHeader(k, v));
 
@@ -121,18 +127,25 @@ module.exports = async function handler(req, res) {
       return res.status(401).json({ error: "Invalid owner credentials." });
     }
 
+    const totalLogins = recordLogin();
     const token = sign({
       sub: ownerId || "owner",
       role: "developer",
       ownerOnly: true,
     });
 
-    await logEvent("auth_success", "info", "Owner authenticated to Developer Dashboard", { ip });
+    await logEvent(
+      "auth_success",
+      "info",
+      `Owner authenticated to Developer Dashboard (login #${totalLogins})`,
+      { ip, totalLogins }
+    );
     return res.status(200).json({
       token,
       expiresIn: "8h",
       role: "developer",
       ownerOnly: true,
+      loginCount: totalLogins,
     });
   } catch (err) {
     console.error("[/api/auth]", err);

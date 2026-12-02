@@ -64,7 +64,30 @@ interface LiveStatsPayload {
   incidentCount: number;
   totalWarnings: number;
   economyAccounts: number;
+  loginCount?: number;
+  plansPurchased?: number;
   activitySeries?: ActivityPoint[];
+}
+
+interface BotHealthCheck {
+  id: string;
+  label: string;
+  status: "healthy" | "warning" | "error";
+  score: number;
+  latencyMs: number;
+  detail: string;
+}
+
+interface BotHealthPayload {
+  isLive: boolean;
+  overallState: string;
+  guildCount: number;
+  loginCount: number;
+  plansPurchased: number;
+  totalEvents: number;
+  totalApiMs: number;
+  checks: BotHealthCheck[];
+  blockers: string[];
 }
 
 interface TestResult {
@@ -137,18 +160,23 @@ export function DeveloperConsole({
   });
   const [tests, setTests] = useState<TestResult[]>(INITIAL_TESTS);
   const [runningAll, setRunningAll] = useState(false);
+  const [botHealth, setBotHealth] = useState<BotHealthPayload | null>(null);
+  const [googleUser, setGoogleUser] = useState<string | null>(() =>
+    typeof window !== "undefined" ? sessionStorage.getItem("anushka_google_email") : null
+  );
 
   // Client checkout state
-  const [selectedPlan, setSelectedPlan] = useState<"pro" | "ultra">("pro");
+  const [selectedPlan, setSelectedPlan] = useState<"pro" | "ultra" | "enterprise">("pro");
   const [checkoutBotOk, setCheckoutBotOk] = useState(false);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
 
   const loadDevData = useCallback(async () => {
     if (!token) return;
     try {
-      const [billRes, statsRes] = await Promise.all([
+      const [billRes, statsRes, healthRes] = await Promise.all([
         fetch("/api/billing", { headers: { Authorization: `Bearer ${token}` } }),
         fetch("/api/stats", { cache: "no-store" }),
+        fetch("/api/bot-health", { cache: "no-store" }),
       ]);
       if (billRes.status === 401) {
         sessionStorage.removeItem("anushka_dev_jwt");
@@ -159,10 +187,21 @@ export function DeveloperConsole({
         const data = await billRes.json();
         setEvents(data.events || []);
         setTransactions(data.transactions || []);
+        if (data.counters) {
+          setLiveStats((prev) => ({
+            ...prev,
+            loginCount: data.counters.loginCount,
+            plansPurchased: data.counters.plansPurchased,
+          }));
+        }
       }
       if (statsRes.ok) {
         const sData = await statsRes.json();
         setLiveStats((prev) => ({ ...prev, ...sData }));
+      }
+      if (healthRes.ok) {
+        const hData = await healthRes.json();
+        setBotHealth(hData);
       }
     } catch {
       // ignore transient poll error
@@ -221,11 +260,26 @@ export function DeveloperConsole({
     onToast("Signed out of Developer Dashboard");
   };
 
+  const handleGoogleSignIn = async () => {
+    try {
+      const r = await fetch("/api/google-auth", { method: "POST" });
+      const data = await r.json();
+      if (!data.configured) {
+        onToast("Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in Vercel env to enable live Google Sign-In");
+        return;
+      }
+      window.location.href = "/api/google-auth";
+    } catch {
+      onToast("Could not reach Google OAuth endpoint");
+    }
+  };
+
   const handleCheckout = async (simulate: "none" | "payment_failure") => {
     if (!checkoutBotOk) {
       onToast("Complete the human bot-check before checkout");
       return;
     }
+    const priceMap = { pro: 499, ultra: 999, enterprise: 2499 } as const;
     setCheckoutBusy(true);
     try {
       const r = await fetch("/api/billing", {
@@ -234,7 +288,7 @@ export function DeveloperConsole({
         body: JSON.stringify({
           action: "checkout",
           planId: selectedPlan,
-          expectedPriceCents: selectedPlan === "pro" ? 499 : 999,
+          expectedPriceCents: priceMap[selectedPlan],
           idempotencyKey: `ui_${selectedPlan}_${Date.now()}`,
           simulate,
           botCheckPassed: checkoutBotOk,
@@ -383,24 +437,44 @@ export function DeveloperConsole({
             </div>
           </div>
 
-          {/* CLIENT PREMIUM CHECKOUT + BOT CHECK */}
+          {/* CLIENT PREMIUM SERVICES & CHECKOUT + GOOGLE AUTH + BOT CHECK */}
           <div className="heist-card rounded-[26px] p-6 sm:p-8">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
-                  Subscription Checkout
+                  Premium Services &amp; Subscription
                 </span>
                 <h3 className="font-anton text-3xl tracking-wide text-[#F5F2ED] uppercase">
-                  Anushka Premium Plans
+                  Anushka Premium Services
                 </h3>
+                <p className="mt-1 text-xs text-stone-400">
+                  Lossless Spotify+YT Audio · AES-256-GCM Encrypted Audit Vault · Priority 60s AntiNuke · Custom Branding
+                </p>
               </div>
-              <div className="spin-badge">SECURE</div>
+              <div className="flex items-center gap-3">
+                {googleUser ? (
+                  <span className="rounded-full border border-emerald-400/35 bg-emerald-400/10 px-3 py-1 text-xs text-emerald-300">
+                    Google: {googleUser}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleGoogleSignIn()}
+                    className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#F5F2ED] transition hover:border-red-400/50 hover:bg-white/[0.08]"
+                  >
+                    <span>G</span>
+                    <span>Continue with Google</span>
+                  </button>
+                )}
+                <div className="spin-badge">SECURE</div>
+              </div>
             </div>
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
               {[
                 { id: "pro" as const, name: "Anushka Pro", price: "$4.99/mo", desc: "Unlimited Spotify+YT queues, custom accent color, priority AntiNuke." },
                 { id: "ultra" as const, name: "Anushka Ultra", price: "$9.99/mo", desc: "Multi-guild encrypted backups, custom bot profile, 24/7 SLA." },
+                { id: "enterprise" as const, name: "Enterprise Node", price: "$24.99/mo", desc: "Dedicated shard, zero-latency voice node, custom webhook HMAC vault." },
               ].map((plan) => (
                 <button
                   key={plan.id}
@@ -423,7 +497,7 @@ export function DeveloperConsole({
               ))}
             </div>
 
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#09090b] px-4 py-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#09090b] px-4 py-3">
               <label className="flex cursor-pointer items-center gap-3 text-xs text-stone-300">
                 <input
                   type="checkbox"
@@ -442,7 +516,7 @@ export function DeveloperConsole({
                   className="px-5 py-2 text-xs"
                 >
                   <CreditCard className="h-3.5 w-3.5" />
-                  Pay {selectedPlan === "pro" ? "$4.99" : "$9.99"}
+                  Pay {selectedPlan === "pro" ? "$4.99" : selectedPlan === "ultra" ? "$9.99" : "$24.99"}
                 </LightBeamButton>
 
                 <LightBeamButton
@@ -550,6 +624,15 @@ export function DeveloperConsole({
                   <ShieldCheck className="h-4 w-4" />
                   {authBusy ? "Verifying…" : "Unlock Owner Dashboard"}
                 </LightBeamButton>
+
+                <button
+                  type="button"
+                  onClick={() => void handleGoogleSignIn()}
+                  className="flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] py-2.5 text-xs font-medium text-[#F5F2ED] transition hover:border-red-400/50 hover:bg-white/[0.08]"
+                >
+                  <span className="font-bold text-red-400">G</span>
+                  <span>Sign in with Google (Owner Account)</span>
+                </button>
               </form>
             </div>
           ) : (
@@ -756,16 +839,25 @@ export function DeveloperConsole({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm">
-                        <div>
-                          <div className="text-[11px] text-slate-400">Bot Usage Time</div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-2xl bg-white p-4 shadow-sm">
+                          <div className="text-[11px] text-slate-400">Plans Purchased</div>
                           <div className="font-display text-xl font-bold text-slate-900 tabular-nums">
-                            +{liveStats.usageHours} hrs
+                            {liveStats.plansPurchased ?? 0}
                           </div>
+                          <span className="mt-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            Active Sales
+                          </span>
                         </div>
-                        <span className="rounded-full bg-[#11834d] px-2.5 py-1 text-[11px] font-semibold text-white">
-                          +12.8%
-                        </span>
+                        <div className="rounded-2xl bg-white p-4 shadow-sm">
+                          <div className="text-[11px] text-slate-400">Account Logins</div>
+                          <div className="font-display text-xl font-bold text-slate-900 tabular-nums">
+                            {liveStats.loginCount ?? 1}
+                          </div>
+                          <span className="mt-1 inline-block rounded-full bg-[#11834d] px-2 py-0.5 text-[10px] font-semibold text-white">
+                            +{liveStats.usageHours}h
+                          </span>
+                        </div>
                       </div>
                     </div>
 
@@ -900,6 +992,89 @@ export function DeveloperConsole({
                       </div>
                     </div>
                   </div>
+
+                  {/* REAL-TIME BOT GO-LIVE ANALYSIS & DIAGNOSTIC GRAPH */}
+                  {botHealth && (
+                    <div className="rounded-2xl bg-white p-5 shadow-sm">
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900">
+                            Real-Time Bot Go-Live Analysis &amp; Diagnostic Graph
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Exact status of what the bot is facing to go live (Gateway, DB, Encryption, Voice, OAuth)
+                          </div>
+                        </div>
+                        <span
+                          className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+                            botHealth.isLive
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {botHealth.overallState}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                        {/* Diagnostic Graph */}
+                        <div className="space-y-2.5 rounded-xl bg-slate-50 p-3.5">
+                          {botHealth.checks.map((chk) => (
+                            <div key={chk.id}>
+                              <div className="mb-1 flex items-center justify-between text-[11px]">
+                                <span className="font-medium text-slate-700">{chk.label}</span>
+                                <span className="font-mono text-slate-500">
+                                  {chk.score}% · {chk.latencyMs}ms
+                                </span>
+                              </div>
+                              <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+                                <motion.div
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${chk.score}%` }}
+                                  transition={{ duration: 0.6 }}
+                                  className={`h-full rounded-full ${
+                                    chk.status === "healthy"
+                                      ? "bg-[#11834d]"
+                                      : chk.status === "warning"
+                                      ? "bg-amber-500"
+                                      : "bg-rose-600"
+                                  }`}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Exact Live Blockers / Readiness Details */}
+                        <div className="space-y-2 rounded-xl bg-slate-50 p-3.5 text-xs">
+                          <div className="font-semibold text-slate-800">
+                            {botHealth.blockers.length === 0
+                              ? "All checks green — Bot is 100% live!"
+                              : `Detected ${botHealth.blockers.length} item(s) affecting Go-Live:`}
+                          </div>
+                          {botHealth.checks.map((chk) => (
+                            <div
+                              key={chk.id}
+                              className="flex items-start gap-2 text-[11px] text-slate-600"
+                            >
+                              <span
+                                className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                                  chk.status === "healthy"
+                                    ? "bg-emerald-600"
+                                    : chk.status === "warning"
+                                    ? "bg-amber-500"
+                                    : "bg-rose-600"
+                                }`}
+                              />
+                              <span>
+                                <strong>{chk.label}:</strong> {chk.detail}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Bottom 2-Column Bento Row: Event History Table + Resilience/Credits */}
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">

@@ -8,7 +8,7 @@
  */
 
 const { getDb } = require("../lib/db");
-const { getEvents } = require("../lib/events");
+const { getEvents, counters, setSecurityHeaders } = require("../lib/events");
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -27,6 +27,7 @@ const DEFAULT_ACTIVITY = [
 ];
 
 module.exports = async function handler(req, res) {
+  setSecurityHeaders(res);
   if (req.method === "OPTIONS") return res.status(204).set(CORS_HEADERS).end();
   Object.entries(CORS_HEADERS).forEach(([k, v]) => res.setHeader(k, v));
 
@@ -52,6 +53,9 @@ module.exports = async function handler(req, res) {
       antinukeEvents: 0,
       economyAccounts: 0,
       activeGiveaways: 0,
+      loginCount: counters.loginCount,
+      plansPurchased: counters.plansPurchased,
+      planBreakdown: counters.planBreakdown,
       cogsLoaded: 12,
       totalCommands: 485,
       uptimePercent: 99.98,
@@ -137,6 +141,9 @@ module.exports = async function handler(req, res) {
       antinukeEvents: 0,
       economyAccounts: 0,
       activeGiveaways: 0,
+      loginCount: counters.loginCount,
+      plansPurchased: counters.plansPurchased,
+      planBreakdown: counters.planBreakdown,
       cogsLoaded: 12,
       totalCommands: 485,
       uptimePercent: 99.98,

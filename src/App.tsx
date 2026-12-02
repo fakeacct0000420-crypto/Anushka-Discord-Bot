@@ -42,6 +42,8 @@ interface BotStats {
   antinukeEvents: number;
   economyAccounts: number;
   activeGiveaways: number;
+  loginCount?: number;
+  plansPurchased?: number;
   cogsLoaded: number;
   totalCommands: number;
   uptimePercent: number;
@@ -219,6 +221,39 @@ export default function App() {
   const [selectedStrike, setSelectedStrike] = useState<number>(1);
   const [toast, setToast] = useState<string | null>(null);
   const [devDrawerOpen, setDevDrawerOpen] = useState(false);
+  const [scrollPct, setScrollPct] = useState(0);
+  const [drawerScrollPct, setDrawerScrollPct] = useState(0);
+  const drawerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const max = Math.max(1, doc.scrollHeight - doc.clientHeight);
+      setScrollPct(Math.round((window.scrollY / max) * 100));
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const gToken = params.get("google_token");
+    const gEmail = params.get("google_email");
+    const gRole = params.get("role");
+    const gErr = params.get("google_auth");
+    if (gToken && gEmail) {
+      sessionStorage.setItem("anushka_google_email", gEmail);
+      if (gRole === "developer") {
+        sessionStorage.setItem("anushka_dev_jwt", gToken);
+        setDevDrawerOpen(true);
+      }
+      setToast(`Signed in with Google (${gEmail})`);
+      window.history.replaceState({}, "", "/");
+    } else if (gErr === "not_configured") {
+      setToast("Google OAuth needs GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in Vercel env");
+      window.history.replaceState({}, "", "/");
+    }
+  }, []);
   const [paymentAlert, setPaymentAlert] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     const params = new URLSearchParams(window.location.search);
@@ -481,9 +516,9 @@ export default function App() {
               },
               {
                 icon: Coins,
-                num: stats.economyAccounts,
+                num: stats.plansPurchased ?? 0,
                 suffix: "",
-                label: "Economy Wallets",
+                label: "Plans Purchased",
               },
             ].map((tile, idx) => {
               const Icon = tile.icon;
@@ -865,6 +900,27 @@ export default function App() {
         >
           <Lock className="h-4 w-4" />
         </button>
+
+        {/* Right-Hand Side Vertical Scroll Slider */}
+        <div className="mt-1 flex flex-col items-center gap-1 border-t border-white/10 pt-2">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={scrollPct}
+            aria-label="Scroll page"
+            onChange={(e) => {
+              const pct = Number(e.target.value);
+              const doc = document.documentElement;
+              const max = Math.max(0, doc.scrollHeight - doc.clientHeight);
+              window.scrollTo({ top: (pct / 100) * max, behavior: "auto" });
+              setScrollPct(pct);
+            }}
+            className="h-24 w-2 cursor-pointer appearance-none rounded-full bg-white/15 accent-[#dc2626]"
+            style={{ writingMode: "vertical-lr" }}
+          />
+          <span className="font-mono text-[9px] text-stone-400">{scrollPct}%</span>
+        </div>
       </aside>
 
       {/* SLIDE-OVER OWNER DEVELOPER DASHBOARD DRAWER */}
@@ -879,12 +935,40 @@ export default function App() {
               className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm"
             />
             <motion.div
+              ref={drawerRef}
+              onScroll={() => {
+                const el = drawerRef.current;
+                if (!el) return;
+                const max = Math.max(1, el.scrollHeight - el.clientHeight);
+                setDrawerScrollPct(Math.round((el.scrollTop / max) * 100));
+              }}
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-              className="fixed inset-y-0 right-0 z-50 w-full max-w-6xl overflow-y-auto border-l border-red-500/30 bg-[#0B0B0B]/95 p-4 shadow-2xl backdrop-blur-xl sm:p-6"
+              className="fixed inset-y-0 right-0 z-50 w-full max-w-6xl overflow-y-auto border-l border-red-500/30 bg-[#0B0B0B]/95 p-4 pr-10 shadow-2xl backdrop-blur-xl sm:p-6 sm:pr-12"
             >
+              {/* Drawer Right-Side Vertical Slider */}
+              <div className="fixed top-1/2 right-2 z-50 flex -translate-y-1/2 flex-col items-center gap-1 rounded-full border border-white/15 bg-black/70 px-1.5 py-2.5 backdrop-blur-md">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={drawerScrollPct}
+                  aria-label="Scroll dashboard"
+                  onChange={(e) => {
+                    const pct = Number(e.target.value);
+                    const el = drawerRef.current;
+                    if (!el) return;
+                    const max = Math.max(0, el.scrollHeight - el.clientHeight);
+                    el.scrollTop = (pct / 100) * max;
+                    setDrawerScrollPct(pct);
+                  }}
+                  className="h-28 w-2 cursor-pointer appearance-none rounded-full bg-white/20 accent-[#11834d]"
+                  style={{ writingMode: "vertical-lr" }}
+                />
+                <span className="font-mono text-[9px] text-stone-300">{drawerScrollPct}%</span>
+              </div>
               <div className="mb-5 flex items-center justify-between border-b border-white/[0.08] pb-4">
                 <div className="flex items-center gap-2.5">
                   <Lock className="h-4 w-4 text-red-400" />
