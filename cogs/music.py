@@ -6,6 +6,7 @@ Supports BOTH YouTube (URLs & search) and Spotify (track/album/playlist links)
 by resolving Spotify metadata and streaming via yt-dlp + FFmpeg.
 """
 import asyncio
+from concurrent.futures import ProcessPoolExecutor
 import json
 import logging
 import re
@@ -41,8 +42,9 @@ YDL_OPTS = {
 }
 
 FFMPEG_BEFORE_BASE = (
-    "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 "
-    "-reconnect_on_network_error 1 -reconnect_on_http_error 4xx,5xx"
+    "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 2 "
+    "-reconnect_on_network_error 1 -reconnect_on_http_error 4xx,5xx "
+    "-thread_queue_size 1024 -fflags +discardcorrupt"
 )
 FFMPEG_OPTS = {
     "before_options": FFMPEG_BEFORE_BASE,
@@ -128,12 +130,59 @@ async def resolve_spotify_playlist(url: str, limit: int = 50) -> list[dict]:
     return tracks
 
 
+def _ytdlp_extract_worker(search_term: str, opts: dict, is_playlist: bool = False) -> Optional[dict]:
+    """Run yt-dlp extraction in a separate process to avoid GIL contention with voice threads."""
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        try:
+            info = ydl.extract_info(search_term, download=False)
+        except yt_dlp.utils.DownloadError:
+            return None
+    if not info:
+        return None
+    if is_playlist:
+        raw_entries = info.get("entries") or [info]
+        return {
+            "entries": [
+                {
+                    "title": e.get("title") or "Unknown Track",
+                    "webpage_url": e.get("webpage_url") or e.get("url") or "",
+                    "url": e.get("url") or "",
+                }
+                for e in raw_entries
+                if e
+            ]
+        }
+    if "entries" in info and info["entries"]:
+        info = info["entries"][0]
+    return {
+        "title": info.get("title", "Unknown"),
+        "url": info.get("url"),
+        "webpage_url": info.get("webpage_url", ""),
+        "thumbnail": info.get("thumbnail"),
+        "http_headers": dict(info.get("http_headers") or {}),
+    }
+
+
 class Music(commands.Cog):
     """Music commands for DJs and music-enabled members (YouTube + Spotify)."""
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self._queues: dict[int, MusicQueue] = {}
+        self._extract_pool: Optional[ProcessPoolExecutor] = None
+
+    def _get_extract_pool(self) -> Optional[ProcessPoolExecutor]:
+        if self._extract_pool is None:
+            try:
+                self._extract_pool = ProcessPoolExecutor(max_workers=2)
+            except Exception as exc:
+                log.warning("Could not start ProcessPoolExecutor, using default thread pool: %s", exc)
+        return self._extract_pool
+
+    async def cog_unload(self):
+        if self._extract_pool is not None:
+            self._extract_pool.shutdown(wait=False)
+            self._extract_pool = None
 
     def _get_queue(self, guild_id: int) -> MusicQueue:
         if guild_id not in self._queues:
@@ -154,17 +203,12 @@ class Music(commands.Cog):
                 search_term = f"{sp_meta['title']} audio"
 
         loop = asyncio.get_event_loop()
-        with yt_dlp.YoutubeDL(YDL_OPTS) as ydl:
-            try:
-                info = await loop.run_in_executor(None, lambda: ydl.extract_info(search_term, download=False))
-            except yt_dlp.utils.DownloadError:
-                return None
-        if not info:
+        pool = self._get_extract_pool()
+        info = await loop.run_in_executor(pool, _ytdlp_extract_worker, search_term, YDL_OPTS, False)
+        if not info or not info.get("url"):
             return None
-        if "entries" in info and info["entries"]:
-            info = info["entries"][0]
-        if sp_meta and sp_meta.get("thumbnail"):
-            info.setdefault("thumbnail", sp_meta["thumbnail"])
+        if sp_meta and sp_meta.get("thumbnail") and not info.get("thumbnail"):
+            info["thumbnail"] = sp_meta["thumbnail"]
         return info
 
     @staticmethod
@@ -197,11 +241,8 @@ class Music(commands.Cog):
             "extract_flat": "in_playlist",
             "playlistend": limit,
         }
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            try:
-                info = await loop.run_in_executor(None, lambda: ydl.extract_info(cleaned, download=False))
-            except yt_dlp.utils.DownloadError:
-                return []
+        pool = self._get_extract_pool()
+        info = await loop.run_in_executor(pool, _ytdlp_extract_worker, cleaned, opts, True)
         if not info:
             return []
 
