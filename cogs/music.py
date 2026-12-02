@@ -2,17 +2,17 @@
 cogs/music.py
 -------------
 Music / DJ commands gated behind the music role stored in MongoDB.
-Uses yt-dlp for audio extraction and discord.py's voice client for playback.
-
-Requirements:
-  pip install yt-dlp PyNaCl
-  FFmpeg must be installed and on your system PATH.
+Supports BOTH YouTube (URLs & search) and Spotify (track/album/playlist links)
+by resolving Spotify metadata and streaming via yt-dlp + FFmpeg.
 """
 import asyncio
+import re
 import shutil
+from typing import Optional
+
+import aiohttp
 import discord
 from discord.ext import commands
-from typing import Optional
 import yt_dlp
 
 try:
@@ -24,7 +24,8 @@ from utils.checks import is_music_dj
 
 FFMPEG_EXE = shutil.which("ffmpeg") or (imageio_ffmpeg.get_ffmpeg_exe() if imageio_ffmpeg else "ffmpeg")
 
-# yt-dlp options – extract audio only, no playlist (yet)
+SPOTIFY_RE = re.compile(r"https?://open\.spotify\.com/(track|album|playlist)/([A-Za-z0-9]+)")
+
 YDL_OPTS = {
     "format": "bestaudio/best",
     "noplaylist": True,
@@ -49,8 +50,26 @@ class MusicQueue:
         self.loop: bool = False
 
 
+async def resolve_spotify_query(url: str) -> Optional[dict]:
+    """Resolve a Spotify URL to title/thumbnail via Spotify's public oEmbed API (no API key needed)."""
+    oembed_url = f"https://open.spotify.com/oembed?url={url}"
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(oembed_url, timeout=aiohttp.ClientTimeout(total=6)) as resp:
+                if resp.status != 200:
+                    return None
+                data = await resp.json()
+                return {
+                    "title": data.get("title", ""),
+                    "thumbnail": data.get("thumbnail_url", ""),
+                    "provider": "Spotify",
+                }
+    except Exception:
+        return None
+
+
 class Music(commands.Cog):
-    """Music commands for DJs and music-enabled members."""
+    """Music commands for DJs and music-enabled members (YouTube + Spotify)."""
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -66,22 +85,32 @@ class Music(commands.Cog):
         return discord.Embed(title=title, description=description, color=color)
 
     async def _extract(self, query: str) -> Optional[dict]:
-        """Run yt-dlp extraction in a thread pool to avoid blocking."""
+        """Resolve Spotify links if present, then extract audio stream via yt-dlp."""
+        search_term = query.strip()
+        sp_meta = None
+        if SPOTIFY_RE.search(search_term):
+            sp_meta = await resolve_spotify_query(search_term)
+            if sp_meta and sp_meta.get("title"):
+                search_term = f"{sp_meta['title']} audio"
+
         loop = asyncio.get_event_loop()
         with yt_dlp.YoutubeDL(YDL_OPTS) as ydl:
             try:
-                info = await loop.run_in_executor(None, lambda: ydl.extract_info(query, download=False))
+                info = await loop.run_in_executor(None, lambda: ydl.extract_info(search_term, download=False))
             except yt_dlp.utils.DownloadError:
                 return None
-        if "entries" in info:
+        if not info:
+            return None
+        if "entries" in info and info["entries"]:
             info = info["entries"][0]
+        if sp_meta and sp_meta.get("thumbnail"):
+            info.setdefault("thumbnail", sp_meta["thumbnail"])
         return info
 
     def _play_next(self, guild_id: int):
         """Called when the current track ends; play the next or stop."""
         mq = self._get_queue(guild_id)
         if mq.loop and mq.current:
-            # Re-queue the current track for looping
             mq.queue.insert(0, mq.current)
         if not mq.queue:
             mq.current = None
@@ -94,21 +123,16 @@ class Music(commands.Cog):
         except Exception:
             self._play_next(guild_id)
 
-    # ── commands ──────────────────────────────────────────────────────────
+    # ── playback commands ─────────────────────────────────────────────────
 
-    @commands.command(name="play", aliases=["p"])
+    @commands.hybrid_command(name="play", aliases=["p"])
     @is_music_dj()
     async def play(self, ctx: commands.Context, *, query: str):
-        """Play a song or add it to the queue.
-        Usage: !play <URL or search terms>
-        """
+        """Play a song from YouTube or Spotify (URL or search terms)."""
         if not ctx.author.voice:
-            return await ctx.send(embed=self._embed(discord.Color.red(), "❌ Not in VC",
-                                                    "Join a voice channel first."))
+            return await ctx.send(embed=self._embed(discord.Color.red(), "❌ Not in VC", "Join a voice channel first."))
 
         mq = self._get_queue(ctx.guild.id)
-
-        # Join or move to author's VC
         vc = ctx.voice_client
         if vc is None:
             vc = await ctx.author.voice.channel.connect()
@@ -120,38 +144,50 @@ class Music(commands.Cog):
         async with ctx.typing():
             info = await self._extract(query)
 
-        if not info:
-            return await ctx.send(embed=self._embed(discord.Color.red(), "❌ Not Found",
-                                                    "Couldn't find anything for that query."))
+        if not info or "url" not in info:
+            return await ctx.send(embed=self._embed(discord.Color.red(), "❌ Not Found", "Couldn't find anything for that query."))
 
-        track = {"title": info.get("title", "Unknown"), "url": info["url"],
-                 "webpage_url": info.get("webpage_url", ""), "requester": ctx.author}
+        track = {
+            "title": info.get("title", "Unknown"),
+            "url": info["url"],
+            "webpage_url": info.get("webpage_url", ""),
+            "requester": ctx.author,
+        }
 
         if vc.is_playing() or vc.is_paused():
             mq.queue.append(track)
-            await ctx.send(embed=self._embed(discord.Color.blurple(), "📋 Added to Queue",
-                                             f"[{track['title']}]({track['webpage_url']})\n"
-                                             f"Position: **{len(mq.queue)}**"))
+            await ctx.send(
+                embed=self._embed(
+                    discord.Color.blurple(),
+                    "📋 Added to Queue",
+                    f"[{track['title']}]({track['webpage_url']})\nPosition: **{len(mq.queue)}**",
+                )
+            )
         else:
             mq.current = track
             try:
                 source = discord.FFmpegPCMAudio(track["url"], executable=FFMPEG_EXE, **FFMPEG_OPTS)
                 vc.play(source, after=lambda _: self._play_next(ctx.guild.id))
             except Exception as e:
-                return await ctx.send(embed=self._embed(
-                    discord.Color.red(), "❌ Audio Error",
-                    f"Could not initialize audio playback: `{e}`\n(Ensure FFmpeg is installed and accessible on PATH)"
-                ))
-            await ctx.send(embed=self._embed(discord.Color.green(), "🎵 Now Playing",
-                                             f"[{track['title']}]({track['webpage_url']})\n"
-                                             f"Requested by {ctx.author.mention}"))
+                return await ctx.send(
+                    embed=self._embed(
+                        discord.Color.red(),
+                        "❌ Audio Error",
+                        f"Could not initialize audio playback: `{e}`",
+                    )
+                )
+            await ctx.send(
+                embed=self._embed(
+                    discord.Color.green(),
+                    "🎵 Now Playing",
+                    f"[{track['title']}]({track['webpage_url']})\nRequested by {ctx.author.mention}",
+                )
+            )
 
-    @commands.command(name="skip", aliases=["s"])
+    @commands.hybrid_command(name="skip", aliases=["s"])
     @is_music_dj()
     async def skip(self, ctx: commands.Context):
-        """Skip the current track.
-        Usage: !skip
-        """
+        """Skip the current track."""
         vc = ctx.voice_client
         if vc and vc.is_playing():
             vc.stop()
@@ -159,12 +195,10 @@ class Music(commands.Cog):
         else:
             await ctx.send(embed=self._embed(discord.Color.red(), "❌ Nothing Playing", ""))
 
-    @commands.command(name="pause")
+    @commands.hybrid_command(name="pause")
     @is_music_dj()
     async def pause(self, ctx: commands.Context):
-        """Pause playback.  Use !resume to continue.
-        Usage: !pause
-        """
+        """Pause the current track."""
         vc = ctx.voice_client
         if vc and vc.is_playing():
             vc.pause()
@@ -172,92 +206,98 @@ class Music(commands.Cog):
         else:
             await ctx.send(embed=self._embed(discord.Color.red(), "❌ Nothing Playing", ""))
 
-    @commands.command(name="resume")
+    @commands.hybrid_command(name="resume")
     @is_music_dj()
     async def resume(self, ctx: commands.Context):
-        """Resume paused playback.
-        Usage: !resume
-        """
+        """Resume a paused track."""
         vc = ctx.voice_client
         if vc and vc.is_paused():
             vc.resume()
             await ctx.send(embed=self._embed(discord.Color.green(), "▶️ Resumed", ""))
         else:
-            await ctx.send(embed=self._embed(discord.Color.red(), "❌ Not Paused", ""))
+            await ctx.send(embed=self._embed(discord.Color.red(), "❌ Nothing Paused", ""))
 
-    @commands.command(name="stop")
+    @commands.hybrid_command(name="stop")
     @is_music_dj()
     async def stop(self, ctx: commands.Context):
-        """Stop playback and clear the queue.
-        Usage: !stop
-        """
+        """Stop playback, clear the queue, and disconnect."""
         mq = self._get_queue(ctx.guild.id)
         mq.queue.clear()
         mq.current = None
+        mq.loop = False
         vc = ctx.voice_client
         if vc:
             vc.stop()
             await vc.disconnect()
         await ctx.send(embed=self._embed(discord.Color.red(), "⏹️ Stopped", "Queue cleared and disconnected."))
 
-    @commands.command(name="queue", aliases=["q"])
-    async def queue_list(self, ctx: commands.Context):
-        """Show the current music queue.
-        Usage: !queue
-        """
+    @commands.hybrid_command(name="queue", aliases=["q"])
+    async def queue_cmd(self, ctx: commands.Context):
+        """Show the current queue."""
         mq = self._get_queue(ctx.guild.id)
-        if not mq.current and not mq.queue:
-            return await ctx.send(embed=self._embed(discord.Color.blurple(), "📋 Queue", "Nothing in the queue."))
-
         lines = []
         if mq.current:
-            lines.append(f"🎵 **Now Playing:** [{mq.current['title']}]({mq.current['webpage_url']})")
-        for i, t in enumerate(mq.queue[:10], 1):
-            lines.append(f"`{i}.` [{t['title']}]({t['webpage_url']}) — {t['requester'].mention}")
+            lines.append(f"**Now Playing:** [{mq.current['title']}]({mq.current['webpage_url']})\n")
+        if mq.queue:
+            for i, t in enumerate(mq.queue[:15], 1):
+                lines.append(f"`{i}.` [{t['title']}]({t['webpage_url']})")
+        else:
+            lines.append("Queue is empty.")
+        await ctx.send(embed=self._embed(discord.Color.blurple(), "🎶 Music Queue", "\n".join(lines)))
 
-        if len(mq.queue) > 10:
-            lines.append(f"…and {len(mq.queue) - 10} more.")
-
-        await ctx.send(embed=self._embed(discord.Color.blurple(), "📋 Queue", "\n".join(lines)))
-
-    @commands.command(name="loop")
+    @commands.hybrid_command(name="loop")
     @is_music_dj()
-    async def loop_cmd(self, ctx: commands.Context):
-        """Toggle loop for the current track.
-        Usage: !loop
-        """
+    async def loop(self, ctx: commands.Context):
+        """Toggle looping of the current track."""
         mq = self._get_queue(ctx.guild.id)
         mq.loop = not mq.loop
-        state = "🔁 **Loop ON**" if mq.loop else "➡️ **Loop OFF**"
-        await ctx.send(embed=self._embed(discord.Color.blurple(), state, ""))
+        state = "enabled 🔁" if mq.loop else "disabled"
+        await ctx.send(embed=self._embed(discord.Color.blurple(), "Loop", f"Looping {state}."))
 
-    @commands.command(name="volume", aliases=["vol"])
+    @commands.hybrid_command(name="volume", aliases=["vol"])
     @is_music_dj()
-    async def volume(self, ctx: commands.Context, vol: int):
-        """Set playback volume (0–200).
-        Usage: !volume 80
-        """
+    async def volume(self, ctx: commands.Context, level: int):
+        """Set playback volume (0 – 100)."""
+        if not 0 <= level <= 100:
+            return await ctx.send("Volume must be between 0 and 100.")
         vc = ctx.voice_client
-        if not vc or not vc.source:
-            return await ctx.send("Nothing is playing.")
-        if not 0 <= vol <= 200:
-            return await ctx.send("Volume must be between 0 and 200.")
-        vc.source = discord.PCMVolumeTransformer(vc.source, volume=vol / 100)
-        await ctx.send(embed=self._embed(discord.Color.green(), f"🔊 Volume set to {vol}%", ""))
+        if vc and vc.source and isinstance(vc.source, discord.PCMVolumeTransformer):
+            vc.source.volume = level / 100
+        await ctx.send(embed=self._embed(discord.Color.blurple(), "🔊 Volume", f"Set to **{level}%**."))
 
-    # ── error handling ────────────────────────────────────────────────────
+    # ── spotify lookup commands ───────────────────────────────────────────
 
-    @play.error
-    @skip.error
-    @pause.error
-    @resume.error
-    @stop.error
-    async def music_error(self, ctx: commands.Context, error: Exception):
-        if isinstance(error, commands.CheckFailure):
-            await ctx.send(embed=self._embed(discord.Color.red(), "❌ No Permission",
-                                             "You need the Music / DJ role."))
-        else:
-            raise error
+    @commands.hybrid_group(name="spotify", invoke_without_command=True)
+    async def spotify_group(self, ctx: commands.Context, *, query: Optional[str] = None):
+        """Search Spotify / YouTube or inspect a Spotify link."""
+        if not query:
+            return await ctx.send("Usage: `!spotify search <song>`, `!spotify cover <spotify_url>`")
+        await self.spotify_search(ctx, query=query)
+
+    @spotify_group.command(name="search")
+    async def spotify_search(self, ctx: commands.Context, *, query: str):
+        """Search for a track via yt-dlp & return playable details."""
+        info = await self._extract(query)
+        if not info:
+            return await ctx.send("No track found.")
+        embed = self._embed(
+            discord.Color.green(),
+            f"🎧 {info.get('title', 'Track')}",
+            f"**Link:** {info.get('webpage_url', 'N/A')}\nUse `!play {query}` in a VC to stream it.",
+        )
+        if info.get("thumbnail"):
+            embed.set_thumbnail(url=info["thumbnail"])
+        await ctx.send(embed=embed)
+
+    @spotify_group.command(name="cover")
+    async def spotify_cover(self, ctx: commands.Context, url: str):
+        """Fetch cover art from a Spotify track/album link."""
+        meta = await resolve_spotify_query(url)
+        if not meta or not meta.get("thumbnail"):
+            return await ctx.send("Could not fetch Spotify cover art for that URL.")
+        embed = self._embed(discord.Color.green(), f"🖼️ {meta.get('title', 'Spotify Cover')}")
+        embed.set_image(url=meta["thumbnail"])
+        await ctx.send(embed=embed)
 
 
 async def setup(bot: commands.Bot):
