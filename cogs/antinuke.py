@@ -174,7 +174,7 @@ class AntiNuke(commands.Cog):
 
     # ── manual antinuke commands ──────────────────────────────────────────
 
-    @commands.command(name="antinukestatus")
+    @commands.hybrid_command(name="antinukestatus")
     @commands.has_guild_permissions(administrator=True)
     async def antinuke_status(self, ctx: commands.Context):
         """Show current AntiNuke thresholds and configuration."""
@@ -185,10 +185,10 @@ class AntiNuke(commands.Cog):
         embed = discord.Embed(title="🛡️ AntiNuke Status", color=discord.Color.blurple(),
                               timestamp=self._now())
         embed.add_field(name="Log Channel",
-                        value=log_ch.mention if log_ch else "❌ Not set (`!setlogchannel`)",
+                        value=log_ch.mention if log_ch else "❌ Not set (`$setlogchannel`)",
                         inline=False)
         embed.add_field(name="Lockdown Role",
-                        value=lockdown_role.mention if lockdown_role else "❌ Not set (`!setlockdownrole`)",
+                        value=lockdown_role.mention if lockdown_role else "❌ Not set (`$setlockdownrole`)",
                         inline=False)
         thresholds_text = "\n".join(f"`{k}` — max **{v}** per 60s" for k, v in THRESHOLDS.items())
         embed.add_field(name="Thresholds", value=thresholds_text, inline=False)
