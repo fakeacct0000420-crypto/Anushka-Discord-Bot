@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Shield,
   AlertTriangle,
@@ -20,6 +20,8 @@ import {
   Server,
   Gauge,
   RefreshCw,
+  Lock,
+  X,
 } from "lucide-react";
 import MorphOrb from "@/components/ui/ai-thiking-orb-and-input";
 import { LightBeamButton } from "@/components/ui/light-beam-button";
@@ -216,6 +218,7 @@ export default function App() {
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [selectedStrike, setSelectedStrike] = useState<number>(1);
   const [toast, setToast] = useState<string | null>(null);
+  const [devDrawerOpen, setDevDrawerOpen] = useState(false);
   const [paymentAlert, setPaymentAlert] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     const params = new URLSearchParams(window.location.search);
@@ -266,6 +269,10 @@ export default function App() {
 
   const scrollToSection = (tab: NavTab) => {
     setActiveTab(tab);
+    if (tab === "developer") {
+      setDevDrawerOpen(true);
+      return;
+    }
     const el = document.getElementById(`section-${tab}`);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -779,6 +786,7 @@ export default function App() {
             </div>
           )}
           <DeveloperConsole
+            view="checkout"
             onPaymentRedirect={(msg) => setPaymentAlert(msg)}
             onToast={showToast}
           />
@@ -814,6 +822,95 @@ export default function App() {
           </div>
         </footer>
       </main>
+
+      {/* RIGHT-SIDE FLOATING TASKBAR */}
+      <aside
+        aria-label="Side taskbar"
+        className="glass-dock fixed top-1/2 right-3 z-40 hidden -translate-y-1/2 flex-col items-center gap-2 rounded-2xl p-2 md:flex"
+      >
+        {(
+          [
+            { id: "overview", icon: Sparkles, label: "Overview" },
+            { id: "analytics", icon: Activity, label: "Analytics" },
+            { id: "modules", icon: Shield, label: "Modules" },
+            { id: "commands", icon: Terminal, label: "Commands" },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              title={item.label}
+              onClick={() => scrollToSection(item.id)}
+              className={`grid h-9 w-9 place-items-center rounded-xl transition ${
+                active
+                  ? "bg-[#dc2626] text-white shadow-[0_0_16px_rgba(220,38,38,0.45)]"
+                  : "text-stone-400 hover:bg-white/[0.06] hover:text-white"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+            </button>
+          );
+        })}
+
+        <div className="my-0.5 h-px w-5 bg-white/10" />
+
+        <button
+          type="button"
+          title="Open Owner Developer Dashboard"
+          onClick={() => setDevDrawerOpen(true)}
+          className="grid h-9 w-9 place-items-center rounded-xl border border-red-500/40 bg-[#8B0D1A]/30 text-red-300 shadow-[0_0_18px_rgba(220,38,38,0.35)] transition hover:bg-[#dc2626] hover:text-white"
+        >
+          <Lock className="h-4 w-4" />
+        </button>
+      </aside>
+
+      {/* SLIDE-OVER OWNER DEVELOPER DASHBOARD DRAWER */}
+      <AnimatePresence>
+        {devDrawerOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDevDrawerOpen(false)}
+              className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+              className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl overflow-y-auto border-l border-red-500/30 bg-[#0B0B0B]/95 p-5 shadow-2xl backdrop-blur-xl sm:p-7"
+            >
+              <div className="mb-5 flex items-center justify-between border-b border-white/[0.08] pb-4">
+                <div className="flex items-center gap-2.5">
+                  <Lock className="h-4 w-4 text-red-400" />
+                  <span className="font-anton text-xl tracking-wide text-[#F5F2ED] uppercase">
+                    Side Taskbar · Owner Dashboard
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDevDrawerOpen(false)}
+                  className="grid h-8 w-8 place-items-center rounded-full border border-white/15 bg-white/5 text-stone-300 hover:border-red-500/50 hover:text-white"
+                  aria-label="Close Developer Dashboard"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <DeveloperConsole
+                view="dashboard"
+                onPaymentRedirect={(msg) => setPaymentAlert(msg)}
+                onToast={showToast}
+              />
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       {toast && (
         <div className="glass-dock fixed bottom-6 left-1/2 z-50 flex animate-[toast-pop_0.2s_ease-out_both] items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-[#F5F2ED]">

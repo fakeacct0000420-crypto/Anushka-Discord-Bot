@@ -53,9 +53,11 @@ const INITIAL_TESTS: TestResult[] = [
 export function DeveloperConsole({
   onPaymentRedirect,
   onToast,
+  view = "both",
 }: {
   onPaymentRedirect: (msg: string) => void;
   onToast: (msg: string) => void;
+  view?: "checkout" | "dashboard" | "both";
 }) {
   const [token, setToken] = useState<string | null>(() =>
     typeof window !== "undefined" ? sessionStorage.getItem("anushka_dev_jwt") : null
@@ -289,106 +291,111 @@ export function DeveloperConsole({
 
   return (
     <div className="space-y-12">
-      {/* ANGLED CINE DAILY MARQUEE RIBBON */}
-      <div className="cine-marquee-wrapper -mx-4">
-        <div className="cine-marquee-track">
-          {[0, 1].map((dup) => (
-            <div key={dup} className="cine-marquee-group">
-              <span>REAL-TIME TELEMETRY</span>
-              <span>•</span>
-              <span>PAYMENT GUARD</span>
-              <span>•</span>
-              <span>BOT CHECK LOGIN</span>
-              <span>•</span>
-              <span>OWNER DEV CONSOLE</span>
-              <span>•</span>
-              <span>AES-256-GCM</span>
-              <span>•</span>
-              <span>AUTO REFUND</span>
-              <span>•</span>
+      {view !== "dashboard" && (
+        <>
+          {/* ANGLED CINE DAILY MARQUEE RIBBON */}
+          <div className="cine-marquee-wrapper -mx-4">
+            <div className="cine-marquee-track">
+              {[0, 1].map((dup) => (
+                <div key={dup} className="cine-marquee-group">
+                  <span>REAL-TIME TELEMETRY</span>
+                  <span>•</span>
+                  <span>PAYMENT GUARD</span>
+                  <span>•</span>
+                  <span>BOT CHECK LOGIN</span>
+                  <span>•</span>
+                  <span>OWNER DEV CONSOLE</span>
+                  <span>•</span>
+                  <span>AES-256-GCM</span>
+                  <span>•</span>
+                  <span>AUTO REFUND</span>
+                  <span>•</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
-
-      {/* CLIENT PREMIUM CHECKOUT + BOT CHECK */}
-      <div className="heist-card rounded-[26px] p-6 sm:p-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
-              Subscription Checkout
-            </span>
-            <h3 className="font-anton text-3xl tracking-wide text-[#F5F2ED] uppercase">
-              Anushka Premium Plans
-            </h3>
           </div>
-          <div className="spin-badge">SECURE</div>
-        </div>
 
-        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {[
-            { id: "pro" as const, name: "Anushka Pro", price: "$4.99/mo", desc: "Unlimited Spotify+YT queues, custom accent color, priority AntiNuke." },
-            { id: "ultra" as const, name: "Anushka Ultra", price: "$9.99/mo", desc: "Multi-guild encrypted backups, custom bot profile, 24/7 SLA." },
-          ].map((plan) => (
-            <button
-              key={plan.id}
-              type="button"
-              onClick={() => setSelectedPlan(plan.id)}
-              className={`rounded-2xl border p-5 text-left transition ${
-                selectedPlan === plan.id
-                  ? "border-red-500 bg-[#8B0D1A]/20 shadow-[0_0_25px_rgba(220,38,38,0.2)]"
-                  : "border-white/[0.08] bg-white/[0.02] hover:border-red-500/40"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-oswald text-lg font-bold text-[#F5F2ED] uppercase">
-                  {plan.name}
+          {/* CLIENT PREMIUM CHECKOUT + BOT CHECK */}
+          <div className="heist-card rounded-[26px] p-6 sm:p-8">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
+                  Subscription Checkout
                 </span>
-                <span className="font-anton text-xl text-red-400">{plan.price}</span>
+                <h3 className="font-anton text-3xl tracking-wide text-[#F5F2ED] uppercase">
+                  Anushka Premium Plans
+                </h3>
               </div>
-              <p className="mt-1.5 text-xs text-stone-400">{plan.desc}</p>
-            </button>
-          ))}
-        </div>
+              <div className="spin-badge">SECURE</div>
+            </div>
 
-        {/* Bot Check Widget for Checkout */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#09090b] px-4 py-3">
-          <label className="flex cursor-pointer items-center gap-3 text-xs text-stone-300">
-            <input
-              type="checkbox"
-              checked={checkoutBotOk}
-              onChange={(e) => setCheckoutBotOk(e.target.checked)}
-              className="h-4 w-4 accent-red-600"
-            />
-            <Bot className="h-4 w-4 text-red-400" />
-            <span>Bot Check: Verify you are human before payment</span>
-          </label>
+            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {[
+                { id: "pro" as const, name: "Anushka Pro", price: "$4.99/mo", desc: "Unlimited Spotify+YT queues, custom accent color, priority AntiNuke." },
+                { id: "ultra" as const, name: "Anushka Ultra", price: "$9.99/mo", desc: "Multi-guild encrypted backups, custom bot profile, 24/7 SLA." },
+              ].map((plan) => (
+                <button
+                  key={plan.id}
+                  type="button"
+                  onClick={() => setSelectedPlan(plan.id)}
+                  className={`rounded-2xl border p-5 text-left transition ${
+                    selectedPlan === plan.id
+                      ? "border-red-500 bg-[#8B0D1A]/20 shadow-[0_0_25px_rgba(220,38,38,0.2)]"
+                      : "border-white/[0.08] bg-white/[0.02] hover:border-red-500/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-oswald text-lg font-bold text-[#F5F2ED] uppercase">
+                      {plan.name}
+                    </span>
+                    <span className="font-anton text-xl text-red-400">{plan.price}</span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-stone-400">{plan.desc}</p>
+                </button>
+              ))}
+            </div>
 
-          <div className="flex flex-wrap gap-3">
-            <LightBeamButton
-              disabled={checkoutBusy}
-              onClick={() => void handleCheckout("none")}
-              className="px-5 py-2 text-xs"
-            >
-              <CreditCard className="h-3.5 w-3.5" />
-              Pay {selectedPlan === "pro" ? "$4.99" : "$9.99"}
-            </LightBeamButton>
+            {/* Bot Check Widget for Checkout */}
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#09090b] px-4 py-3">
+              <label className="flex cursor-pointer items-center gap-3 text-xs text-stone-300">
+                <input
+                  type="checkbox"
+                  checked={checkoutBotOk}
+                  onChange={(e) => setCheckoutBotOk(e.target.checked)}
+                  className="h-4 w-4 accent-red-600"
+                />
+                <Bot className="h-4 w-4 text-red-400" />
+                <span>Bot Check: Verify you are human before payment</span>
+              </label>
 
-            <LightBeamButton
-              disabled={checkoutBusy}
-              gradientColors={["#F5F2ED", "#dc2626", "#F5F2ED"]}
-              onClick={() => void handleCheckout("payment_failure")}
-              className="px-5 py-2 text-xs"
-            >
-              <XCircle className="h-3.5 w-3.5 text-red-400" />
-              Simulate Payment Failure
-            </LightBeamButton>
+              <div className="flex flex-wrap gap-3">
+                <LightBeamButton
+                  disabled={checkoutBusy}
+                  onClick={() => void handleCheckout("none")}
+                  className="px-5 py-2 text-xs"
+                >
+                  <CreditCard className="h-3.5 w-3.5" />
+                  Pay {selectedPlan === "pro" ? "$4.99" : "$9.99"}
+                </LightBeamButton>
+
+                <LightBeamButton
+                  disabled={checkoutBusy}
+                  gradientColors={["#F5F2ED", "#dc2626", "#F5F2ED"]}
+                  onClick={() => void handleCheckout("payment_failure")}
+                  className="px-5 py-2 text-xs"
+                >
+                  <XCircle className="h-3.5 w-3.5 text-red-400" />
+                  Simulate Payment Failure
+                </LightBeamButton>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        </>
+      )}
 
-      {/* PRIVATE OWNER DEVELOPER DASHBOARD */}
-      <div className="heist-card rounded-[26px] p-6 sm:p-8">
+      {view !== "checkout" && (
+        /* PRIVATE OWNER DEVELOPER DASHBOARD */
+        <div className="heist-card rounded-[26px] p-6 sm:p-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
@@ -649,7 +656,8 @@ export function DeveloperConsole({
             </div>
           </div>
         )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
