@@ -67,6 +67,11 @@ class Codex(commands.Bot):
                 log.info("Loaded cog: %s", ext)
             except Exception as exc:
                 log.error("Failed to load cog %s: %s", ext, exc)
+        try:
+            synced = await self.tree.sync()
+            log.info("Synced %d slash command(s)", len(synced))
+        except Exception as exc:
+            log.error("Failed to sync slash commands: %s", exc)
 
     async def on_ready(self):
         log.info("Logged in as %s (%s)", self.user, self.user.id)
