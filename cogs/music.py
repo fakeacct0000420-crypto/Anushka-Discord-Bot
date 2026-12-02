@@ -22,6 +22,9 @@ except ImportError:
     imageio_ffmpeg = None
 
 from utils.checks import is_music_dj
+from utils.dave_patch import apply_dave_patch
+
+apply_dave_patch()
 
 log = logging.getLogger("music")
 FFMPEG_EXE = shutil.which("ffmpeg") or (imageio_ffmpeg.get_ffmpeg_exe() if imageio_ffmpeg else "ffmpeg")
@@ -228,13 +231,18 @@ class Music(commands.Cog):
             try:
                 source = self._build_source(track, mq.volume)
                 vc.play(source, after=lambda err: self._on_track_end(ctx.guild.id, err))
+                conn = getattr(vc, "_connection", None)
                 log.info(
-                    "Playing '%s' in guild %s (channel=%s, opus_loaded=%s, volume=%.2f)",
+                    "Playing '%s' in guild %s (channel=%s, opus_loaded=%s, volume=%.2f, mode=%s, dave_ver=%s, can_encrypt=%s, dave_sess=%s)",
                     track["title"],
                     ctx.guild.id,
                     vc.channel.name,
                     discord.opus.is_loaded(),
                     mq.volume,
+                    getattr(conn, "mode", None),
+                    getattr(conn, "dave_protocol_version", None),
+                    getattr(conn, "can_encrypt", None),
+                    bool(getattr(conn, "dave_session", None)),
                 )
             except Exception as e:
                 log.error("Audio playback initialization failed: %s", e)
