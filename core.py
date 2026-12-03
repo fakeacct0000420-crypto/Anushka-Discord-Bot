@@ -158,7 +158,7 @@ async def help_cmd(ctx: commands.Context, *, query: str = None):
 
 
 # ── optional health check + live music API server (Render, local web UI) ─────
-async def start_health_server(bot: Optional[Codex] = None):
+async def start_health_server(bot: Codex | None = None):
     port_str = os.getenv("PORT", "10000")
     try:
         port = int(port_str)
