@@ -182,6 +182,26 @@ async def get_track_stats(track_key: str) -> tuple[int, int, int]:
     return likes, stars, saves
 
 
+def _paste_rounded(
+    canvas: Image.Image,
+    img: Image.Image,
+    box: tuple[int, int, int, int],
+    radius: int,
+):
+    """Center-crop/resize `img` to `box=(x1, y1, x2, y2)` and paste with rounded corners."""
+    x1, y1, x2, y2 = box
+    bw, bh = x2 - x1, y2 - y1
+    iw, ih = img.size
+    scale = max(bw / max(iw, 1), bh / max(ih, 1))
+    nw, nh = max(1, int(iw * scale)), max(1, int(ih * scale))
+    resized = img.resize((nw, nh), Image.Resampling.LANCZOS)
+    cx, cy = (nw - bw) // 2, (nh - bh) // 2
+    cropped = resized.crop((cx, cy, cx + bw, cy + bh))
+    mask = Image.new("L", (bw, bh), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, bw - 1, bh - 1], radius=radius, fill=255)
+    canvas.paste(cropped, (x1, y1), mask)
+
+
 async def render_now_playing_card(
     track: dict,
     volume: float,
@@ -191,85 +211,142 @@ async def render_now_playing_card(
     stars: int = 0,
     saves: int = 0,
 ) -> io.BytesIO:
-    """Render a sleek rounded Now Playing banner card with song thumbnail & live stats."""
-    width, height = 780, 210
-    card = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    """Render a 16:9 (960x540) Bento-style Now Playing card matching the reference layout."""
+    width, height = 960, 540  # exact 16:9 ratio
+    pink = (255, 31, 143, 255)
+    dark_text = (28, 28, 34, 255)
+    muted_text = (115, 118, 128, 255)
+    panel_bg = (240, 237, 233, 255)
+
+    card = Image.new("RGBA", (width, height), (247, 245, 242, 255))
     draw = ImageDraw.Draw(card)
 
-    # Dark gradient backdrop inside rounded card
-    bg = Image.new("RGBA", (width, height), (19, 21, 27, 255))
-    bg_draw = ImageDraw.Draw(bg)
-    for x in range(width):
-        t = x / width
-        r = int(20 + 28 * (1 - abs(t - 0.35)))
-        g = int(28 + 18 * (1 - t))
-        b = int(34 + 22 * t)
-        bg_draw.line([(x, 0), (x, height)], fill=(r, g, b, 255))
+    # Outer subtle border
+    draw.rounded_rectangle([4, 4, width - 5, height - 5], radius=28, fill=(247, 245, 242, 255), outline=(224, 220, 215, 255), width=2)
 
-    mask = Image.new("L", (width, height), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, width - 1, height - 1], radius=34, fill=255)
-    card.paste(bg, (0, 0), mask)
-    draw = ImageDraw.Draw(card)
-    draw.rounded_rectangle([1, 1, width - 2, height - 2], radius=34, outline=(255, 255, 255, 36), width=2)
-
-    # Thumbnail rectangle box (left)
-    thumb_size = 152
-    tx, ty = 28, (height - thumb_size) // 2
+    # Fetch thumbnail once (with sleek fallback)
     thumb_img = await _fetch_thumbnail(track.get("thumbnail"))
-    if thumb_img is not None:
-        thumb_img = thumb_img.resize((thumb_size, thumb_size), Image.Resampling.LANCZOS)
-    else:
-        thumb_img = Image.new("RGBA", (thumb_size, thumb_size), (139, 13, 26, 255))
+    if thumb_img is None:
+        thumb_img = Image.new("RGBA", (540, 540), (34, 30, 38, 255))
         td = ImageDraw.Draw(thumb_img)
-        td.ellipse([36, 36, 116, 116], fill=(24, 24, 30, 255), outline=(255, 255, 255, 90), width=3)
-        td.ellipse([66, 66, 86, 86], fill=(220, 40, 60, 255))
+        td.ellipse([110, 110, 430, 430], fill=(22, 20, 26, 255), outline=pink, width=6)
+        td.ellipse([230, 230, 310, 310], fill=pink)
 
-    tmask = Image.new("L", (thumb_size, thumb_size), 0)
-    ImageDraw.Draw(tmask).rounded_rectangle([0, 0, thumb_size - 1, thumb_size - 1], radius=26, fill=255)
-    card.paste(thumb_img, (tx, ty), tmask)
+    f_hero = _load_font(28, bold=True)
+    f_title = _load_font(20, bold=True)
+    f_sub = _load_font(15, bold=False)
+    f_pill = _load_font(13, bold=True)
+    f_big_num = _load_font(30, bold=True)
 
-    # Typography
-    f_title = _load_font(26, bold=True)
-    f_sub = _load_font(18, bold=False)
-    f_meta = _load_font(15, bold=True)
-
-    title = track.get("title", "Unknown Track")
-    if len(title) > 36:
-        title = title[:33] + "..."
-    artist = track.get("artist") or "YouTube / Spotify Audio"
-    if len(artist) > 38:
-        artist = artist[:35] + "..."
-
-    rx = tx + thumb_size + 28
-    draw.text((rx, 36), title, font=f_title, fill=(248, 248, 250, 255))
-    draw.text((rx, 72), artist, font=f_sub, fill=(195, 200, 212, 230))
-
-    # Progress bar + duration
-    bar_y = 116
-    bar_w = 180
-    draw.rounded_rectangle([rx, bar_y, rx + bar_w, bar_y + 8], radius=4, fill=(75, 65, 82, 220))
-    fill_w = 54 if not paused else 24
-    draw.rounded_rectangle([rx, bar_y, rx + fill_w, bar_y + 8], radius=4, fill=(168, 85, 247, 255))
-    dur_str = f"0:00 / {format_duration(track.get('duration'))}"
-    draw.text((rx + bar_w + 12, bar_y - 5), dur_str, font=f_meta, fill=(215, 220, 230, 235))
-
-    # Volume bar
-    vx = rx + bar_w + 122
-    vol_pct = int(round(volume * 100))
-    vol_w = 90
-    draw.rounded_rectangle([vx, bar_y, vx + vol_w, bar_y + 8], radius=4, fill=(75, 65, 82, 220))
-    draw.rounded_rectangle([vx, bar_y, vx + max(6, int(vol_w * volume)), bar_y + 8], radius=4, fill=(139, 92, 246, 255))
-    draw.text((vx + vol_w + 10, bar_y - 5), f"{vol_pct}%", font=f_meta, fill=(215, 220, 230, 235))
-
-    # Status / Filter / Like-Star-Save pills at bottom
+    title = (track.get("title") or "Unknown Track").strip()
+    short_title = title[:24] + "..." if len(title) > 27 else title
+    artist = (track.get("artist") or "YouTube / Spotify Audio").strip()
+    short_artist = artist[:26] + "..." if len(artist) > 29 else artist
     filter_label = AUDIO_FILTERS.get(active_filter, AUDIO_FILTERS["reset"])[0]
-    status_pill = "PAUSED" if paused else f"FILTER: {filter_label.upper()}"
-    draw.rounded_rectangle([rx, 146, rx + 185, 178], radius=14, fill=(255, 255, 255, 22), outline=(255, 255, 255, 45), width=1)
-    draw.text((rx + 14, 153), status_pill[:20], font=f_meta, fill=(235, 238, 245, 240))
+    dur_str = format_duration(track.get("duration"))
+    vol_pct = int(round(volume * 100))
 
-    stats_text = f"Like {likes}   |   Star {stars}   |   Save {saves}"
-    draw.rounded_rectangle([rx + 200, 146, width - 28, 178], radius=14, fill=(255, 255, 255, 18), outline=(255, 255, 255, 40), width=1)
-    draw.text((rx + 220, 153), stats_text, font=f_meta, fill=(242, 210, 218, 245))
+    # ── LEFT COLUMN (x: 24..232) ───────────────────────────────────────────
+    # Top tags (like Hometown / Singer / Idol / J-Pop pills)
+    draw.text((26, 26), "Now Playing", font=f_title, fill=dark_text)
+    draw.text((26, 52), short_artist[:22], font=f_sub, fill=muted_text)
+
+    tags = [filter_label[:10], f"Vol {vol_pct}%", "Paused" if paused else "Live"]
+    tx = 26
+    for tg in tags:
+        tw = max(56, len(tg) * 8 + 18)
+        draw.rounded_rectangle([tx, 82, tx + tw, 106], radius=12, fill=panel_bg, outline=(215, 210, 205, 255), width=1)
+        draw.text((tx + 9, 87), tg, font=f_pill, fill=dark_text)
+        tx += tw + 6
+
+    # Mini player card with dark/thumbnail rectangle box (x: 26..228, y: 124..372)
+    draw.rounded_rectangle([24, 122, 230, 372], radius=22, fill=panel_bg, outline=(225, 221, 216, 255), width=1)
+    # Three dots top-right of mini player
+    for dx in (200, 209, 218):
+        draw.ellipse([dx, 134, dx + 4, 138], fill=muted_text)
+
+    # Dark rounded-rectangle media box displaying the song thumbnail
+    _paste_rounded(card, thumb_img, (38, 148, 216, 294), radius=18)
+    draw = ImageDraw.Draw(card)
+    draw.rounded_rectangle([38, 148, 216, 294], radius=18, outline=(45, 45, 52, 180), width=2)
+
+    # Slider bar + media controls inside mini player
+    draw.line([(46, 314), (208, 314)], fill=(190, 186, 182, 255), width=3)
+    prog_x = 92 if not paused else 62
+    draw.line([(46, 314), (prog_x, 314)], fill=pink, width=3)
+    draw.ellipse([prog_x - 5, 309, prog_x + 5, 319], fill=dark_text)
+    draw.text((78, 332), "<<   >   >>" if paused else "<<   ||   >>", font=f_title, fill=dark_text)
+
+    # Bottom-left duration & pink circle clock/status accent
+    draw.text((26, 392), "Duration", font=f_sub, fill=muted_text)
+    draw.text((26, 414), dur_str, font=f_big_num, fill=dark_text)
+    draw.text((26, 454), f"0:00 / {dur_str}", font=f_sub, fill=muted_text)
+    draw.ellipse([168, 418, 224, 474], fill=pink)
+    draw.text((186, 436), "♪", font=f_title, fill=(255, 255, 255, 255))
+
+    # ── CENTER HERO COVER ART (x: 248..712, y: 24..516) ────────────────────
+    hero_box = (248, 24, 712, 516)
+    _paste_rounded(card, thumb_img, hero_box, radius=32)
+    draw = ImageDraw.Draw(card)
+
+    # Top notch tabs (<< Queue | Stats pill | Next >>)
+    draw.rounded_rectangle([264, 14, 354, 42], radius=14, fill=(247, 245, 242, 245))
+    draw.text((276, 21), "<< Queue", font=f_pill, fill=dark_text)
+
+    draw.rounded_rectangle([396, 14, 564, 46], radius=16, fill=(247, 245, 242, 245))
+    draw.text((414, 23), f"♥ {likes}   ★ {stars}   🔖 {saves}", font=f_pill, fill=dark_text)
+
+    draw.rounded_rectangle([606, 14, 696, 42], radius=14, fill=(247, 245, 242, 245))
+    draw.text((620, 21), "Next >>", font=f_pill, fill=dark_text)
+
+    # Bottom frosted glass overlay box inside Hero (x: 270..590, y: 348..494)
+    glass = Image.new("RGBA", (320, 146), (25, 22, 28, 175))
+    gmask = Image.new("L", (320, 146), 0)
+    ImageDraw.Draw(gmask).rounded_rectangle([0, 0, 319, 145], radius=24, fill=255)
+    card.paste(glass, (270, 348), gmask)
+    draw = ImageDraw.Draw(card)
+    draw.rounded_rectangle([270, 348, 590, 494], radius=24, outline=(255, 255, 255, 90), width=1)
+
+    draw.text((288, 366), short_title, font=f_hero, fill=(255, 255, 255, 255))
+    draw.text((288, 402), short_artist, font=f_sub, fill=(225, 225, 232, 240))
+
+    # White Like | Star | Save pill inside glass box
+    draw.rounded_rectangle([288, 442, 540, 476], radius=17, fill=(247, 245, 242, 245))
+    draw.text((306, 452), f"♥ {likes}   |   ★ {stars}   |   🔖 {saves}", font=f_pill, fill=dark_text)
+
+    # Pink action circle next to glass box
+    draw.ellipse([612, 396, 668, 452], fill=pink)
+    draw.text((629, 412), "★", font=f_title, fill=(255, 255, 255, 255))
+
+    # ── RIGHT COLUMN (x: 730..936) ─────────────────────────────────────────
+    # Top-right track info card
+    draw.rounded_rectangle([730, 24, 936, 290], radius=22, fill=panel_bg, outline=(225, 221, 216, 255), width=1)
+    draw.ellipse([748, 42, 782, 76], fill=dark_text)
+    draw.text((761, 49), "i", font=f_title, fill=(255, 255, 255, 255))
+
+    draw.text((748, 94), "Track", font=f_pill, fill=muted_text)
+    draw.rounded_rectangle([748, 114, 918, 142], radius=14, fill=(255, 255, 255, 255), outline=(215, 210, 205, 255), width=1)
+    draw.text((758, 121), short_title[:20], font=f_pill, fill=dark_text)
+
+    draw.text((748, 156), "Filter", font=f_pill, fill=muted_text)
+    draw.rounded_rectangle([748, 176, 918, 204], radius=14, fill=(255, 255, 255, 255), outline=(215, 210, 205, 255), width=1)
+    draw.text((758, 183), filter_label, font=f_pill, fill=dark_text)
+
+    draw.text((748, 222), "Volume", font=f_sub, fill=muted_text)
+    draw.text((748, 244), f"{vol_pct}%", font=f_big_num, fill=dark_text)
+
+    # Bottom-right circular Media preview
+    draw.text((734, 312), "Media", font=f_title, fill=dark_text)
+    draw.text((870, 314), "<<  >>", font=f_pill, fill=muted_text)
+
+    circ_size = 156
+    cx, cy = 755, 348
+    circ_thumb = thumb_img.resize((circ_size, circ_size), Image.Resampling.LANCZOS)
+    cmask = Image.new("L", (circ_size, circ_size), 0)
+    ImageDraw.Draw(cmask).ellipse([0, 0, circ_size - 1, circ_size - 1], fill=255)
+    card.paste(circ_thumb, (cx, cy), cmask)
+    draw = ImageDraw.Draw(card)
+    draw.ellipse([cx, cy, cx + circ_size, cy + circ_size], outline=(220, 216, 210, 255), width=3)
 
     buf = io.BytesIO()
     card.save(buf, format="PNG")
