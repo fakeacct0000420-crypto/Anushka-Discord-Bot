@@ -158,7 +158,7 @@ async def help_cmd(ctx: commands.Context, *, query: str = None):
 
 
 # ── optional health check + live music API server (Render, local web UI) ─────
-async def start_health_server(bot: Codex | None = None):
+async def start_health_server(bot_holder: dict):
     port_str = os.getenv("PORT", "10000")
     try:
         port = int(port_str)
@@ -184,7 +184,8 @@ async def start_health_server(bot: Codex | None = None):
             })
 
         async def music_state_handler(request):
-            cog = bot.get_cog("Music") if bot else None
+            b = bot_holder.get("bot")
+            cog = b.get_cog("Music") if b else None
             if not cog:
                 return web.json_response({"error": "Music cog not loaded"}, status=503)
             gid_q = request.query.get("guildId")
@@ -192,7 +193,8 @@ async def start_health_server(bot: Codex | None = None):
             return web.json_response(await cog.get_api_state(gid))
 
         async def music_action_handler(request):
-            cog = bot.get_cog("Music") if bot else None
+            b = bot_holder.get("bot")
+            cog = b.get_cog("Music") if b else None
             if not cog:
                 return web.json_response({"error": "Music cog not loaded"}, status=503)
             try:
@@ -217,10 +219,12 @@ async def start_health_server(bot: Codex | None = None):
 
 # ── entrypoint ────────────────────────────────────────────────────────────────
 async def main():
+    bot_holder: dict = {"bot": None}
+    await start_health_server(bot_holder)
     try:
         bot = Codex()
         bot.add_command(help_cmd)
-        await start_health_server(bot)
+        bot_holder["bot"] = bot
         async with bot:
             await bot.start(TOKEN)
     except discord.errors.PrivilegedIntentsRequired:
@@ -231,7 +235,7 @@ async def main():
         safe_intents = discord.Intents.default()
         fallback_bot = Codex(intents_override=safe_intents)
         fallback_bot.add_command(help_cmd)
-        await start_health_server(fallback_bot)
+        bot_holder["bot"] = fallback_bot
         async with fallback_bot:
             await fallback_bot.start(TOKEN)
 
