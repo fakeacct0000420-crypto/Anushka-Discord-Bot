@@ -211,142 +211,131 @@ async def render_now_playing_card(
     stars: int = 0,
     saves: int = 0,
 ) -> io.BytesIO:
-    """Render a 16:9 (960x540) Bento-style Now Playing card matching the reference layout."""
+    """Render a 16:9 (960x540) AnushkaBot4 dark-luxury Now Playing card matching the live web UI."""
     width, height = 960, 540  # exact 16:9 ratio
-    pink = (255, 31, 143, 255)
-    dark_text = (28, 28, 34, 255)
-    muted_text = (115, 118, 128, 255)
-    panel_bg = (240, 237, 233, 255)
+    bg_dark = (11, 10, 9, 255)
+    sidebar_bg = (14, 12, 11, 255)
+    panel_bg = (24, 21, 19, 255)
+    peach = (232, 196, 168, 255)
+    text_main = (245, 239, 234, 255)
+    text_muted = (154, 144, 136, 255)
 
-    card = Image.new("RGBA", (width, height), (247, 245, 242, 255))
+    card = Image.new("RGBA", (width, height), bg_dark)
     draw = ImageDraw.Draw(card)
-
-    # Outer subtle border
-    draw.rounded_rectangle([4, 4, width - 5, height - 5], radius=28, fill=(247, 245, 242, 255), outline=(224, 220, 215, 255), width=2)
+    draw.rounded_rectangle([2, 2, width - 3, height - 3], radius=24, fill=bg_dark, outline=(42, 35, 30, 255), width=2)
 
     # Fetch thumbnail once (with sleek fallback)
     thumb_img = await _fetch_thumbnail(track.get("thumbnail"))
     if thumb_img is None:
-        thumb_img = Image.new("RGBA", (540, 540), (34, 30, 38, 255))
+        thumb_img = Image.new("RGBA", (540, 540), (34, 28, 25, 255))
         td = ImageDraw.Draw(thumb_img)
-        td.ellipse([110, 110, 430, 430], fill=(22, 20, 26, 255), outline=pink, width=6)
-        td.ellipse([230, 230, 310, 310], fill=pink)
+        td.ellipse([110, 110, 430, 430], fill=(20, 17, 16, 255), outline=peach, width=6)
+        td.ellipse([230, 230, 310, 310], fill=peach)
 
-    f_hero = _load_font(28, bold=True)
-    f_title = _load_font(20, bold=True)
-    f_sub = _load_font(15, bold=False)
-    f_pill = _load_font(13, bold=True)
-    f_big_num = _load_font(30, bold=True)
+    f_brand = _load_font(15, bold=True)
+    f_hero = _load_font(30, bold=True)
+    f_title = _load_font(18, bold=True)
+    f_sub = _load_font(14, bold=False)
+    f_pill = _load_font(12, bold=True)
 
     title = (track.get("title") or "Unknown Track").strip()
-    short_title = title[:24] + "..." if len(title) > 27 else title
+    short_title = title[:26] + "..." if len(title) > 29 else title
     artist = (track.get("artist") or "YouTube / Spotify Audio").strip()
-    short_artist = artist[:26] + "..." if len(artist) > 29 else artist
+    short_artist = artist[:30] + "..." if len(artist) > 33 else artist
     filter_label = AUDIO_FILTERS.get(active_filter, AUDIO_FILTERS["reset"])[0]
     dur_str = format_duration(track.get("duration"))
     vol_pct = int(round(volume * 100))
 
-    # ── LEFT COLUMN (x: 24..232) ───────────────────────────────────────────
-    # Top tags (like Hometown / Singer / Idol / J-Pop pills)
-    draw.text((26, 26), "Now Playing", font=f_title, fill=dark_text)
-    draw.text((26, 52), short_artist[:22], font=f_sub, fill=muted_text)
+    # ── LEFT SIDEBAR (x: 4..186) ───────────────────────────────────────────
+    draw.rounded_rectangle([4, 4, 186, height - 5], radius=22, fill=sidebar_bg)
+    draw.line([(186, 16), (186, height - 16)], fill=(38, 33, 29, 255), width=1)
+    draw.text((20, 24), "✦ AnushkaBot4", font=f_brand, fill=text_main)
 
-    tags = [filter_label[:10], f"Vol {vol_pct}%", "Paused" if paused else "Live"]
-    tx = 26
-    for tg in tags:
-        tw = max(56, len(tg) * 8 + 18)
-        draw.rounded_rectangle([tx, 82, tx + tw, 106], radius=12, fill=panel_bg, outline=(215, 210, 205, 255), width=1)
-        draw.text((tx + 9, 87), tg, font=f_pill, fill=dark_text)
-        tx += tw + 6
+    nav_items = ["Home", "Search", "Your Library", "Liked Songs", "Starred", "Saved Playlists"]
+    ny = 64
+    for idx, label in enumerate(nav_items):
+        if idx == 0:
+            draw.rounded_rectangle([14, ny - 4, 174, ny + 22], radius=10, fill=(42, 31, 25, 255))
+            draw.text((24, ny), label, font=f_sub, fill=text_main)
+        else:
+            draw.text((24, ny), label, font=f_sub, fill=text_muted)
+        ny += 30
 
-    # Mini player card with dark/thumbnail rectangle box (x: 26..228, y: 124..372)
-    draw.rounded_rectangle([24, 122, 230, 372], radius=22, fill=panel_bg, outline=(225, 221, 216, 255), width=1)
-    # Three dots top-right of mini player
-    for dx in (200, 209, 218):
-        draw.ellipse([dx, 134, dx + 4, 138], fill=muted_text)
+    draw.text((20, 266), "YOUR PLAYLISTS", font=f_pill, fill=(115, 106, 99, 255))
+    for py_idx, pname in enumerate(["Punjabi Bangers", "Bollywood Chill", "Lo-Fi Study", "Global Pop"]):
+        py = 290 + py_idx * 34
+        draw.rounded_rectangle([18, py, 42, py + 24], radius=6, fill=(48, 38, 32, 255))
+        draw.text((50, py + 4), pname, font=f_pill, fill=(184, 175, 168, 255))
 
-    # Dark rounded-rectangle media box displaying the song thumbnail
-    _paste_rounded(card, thumb_img, (38, 148, 216, 294), radius=18)
+    draw.ellipse([18, height - 78, 26, height - 70], fill=(52, 211, 153, 255))
+    draw.text((34, height - 81), "Live in VC", font=f_pill, fill=text_muted)
+
+    # ── TOP BAR (x: 204..936, y: 18..50) ───────────────────────────────────
+    draw.rounded_rectangle([206, 18, 520, 48], radius=15, fill=panel_bg, outline=(46, 40, 36, 255), width=1)
+    draw.text((222, 26), "Search songs, artists, playlists...", font=f_pill, fill=text_muted)
+    draw.rounded_rectangle([760, 18, 936, 48], radius=15, fill=panel_bg, outline=(46, 40, 36, 255), width=1)
+    draw.text((776, 26), f"Filter: {filter_label[:14]}", font=f_pill, fill=peach)
+
+    # ── HERO NOW PLAYING (x: 206..936, y: 66..238) ─────────────────────────
+    _paste_rounded(card, thumb_img, (206, 68, 370, 232), radius=20)
     draw = ImageDraw.Draw(card)
-    draw.rounded_rectangle([38, 148, 216, 294], radius=18, outline=(45, 45, 52, 180), width=2)
+    draw.rounded_rectangle([206, 68, 370, 232], radius=20, outline=(65, 55, 48, 255), width=2)
 
-    # Slider bar + media controls inside mini player
-    draw.line([(46, 314), (208, 314)], fill=(190, 186, 182, 255), width=3)
-    prog_x = 92 if not paused else 62
-    draw.line([(46, 314), (prog_x, 314)], fill=pink, width=3)
-    draw.ellipse([prog_x - 5, 309, prog_x + 5, 319], fill=dark_text)
-    draw.text((78, 332), "<<   >   >>" if paused else "<<   ||   >>", font=f_title, fill=dark_text)
+    draw.text((392, 74), "NOW PLAYING", font=f_pill, fill=(200, 178, 159, 255))
+    draw.text((392, 96), short_title, font=f_hero, fill=text_main)
+    draw.text((392, 134), short_artist, font=f_title, fill=(213, 195, 179, 255))
 
-    # Bottom-left duration & pink circle clock/status accent
-    draw.text((26, 392), "Duration", font=f_sub, fill=muted_text)
-    draw.text((26, 414), dur_str, font=f_big_num, fill=dark_text)
-    draw.text((26, 454), f"0:00 / {dur_str}", font=f_sub, fill=muted_text)
-    draw.ellipse([168, 418, 224, 474], fill=pink)
-    draw.text((186, 436), "♪", font=f_title, fill=(255, 255, 255, 255))
+    # Action pills inside hero
+    draw.rounded_rectangle([392, 176, 484, 208], radius=16, fill=peach)
+    draw.text((414, 184), "Resume" if paused else "Playing", font=f_pill, fill=(20, 16, 14, 255))
 
-    # ── CENTER HERO COVER ART (x: 248..712, y: 24..516) ────────────────────
-    hero_box = (248, 24, 712, 516)
-    _paste_rounded(card, thumb_img, hero_box, radius=32)
+    draw.rounded_rectangle([494, 176, 564, 208], radius=16, fill=panel_bg, outline=(58, 50, 44, 255), width=1)
+    draw.text((508, 184), f"♥ {likes}", font=f_pill, fill=text_main)
+
+    draw.rounded_rectangle([574, 176, 644, 208], radius=16, fill=panel_bg, outline=(58, 50, 44, 255), width=1)
+    draw.text((588, 184), f"★ {stars}", font=f_pill, fill=text_main)
+
+    draw.rounded_rectangle([654, 176, 738, 208], radius=16, fill=panel_bg, outline=(58, 50, 44, 255), width=1)
+    draw.text((668, 184), f"Save {saves}", font=f_pill, fill=text_main)
+
+    # Vinyl + equalizer on right
+    draw.ellipse([800, 74, 916, 190], fill=(22, 19, 18, 255), outline=(58, 49, 43, 255), width=4)
+    draw.ellipse([842, 116, 874, 148], fill=peach)
+    for bi, bh in enumerate([16, 28, 20, 34, 24, 30, 18, 26, 22, 32]):
+        bx = 796 + bi * 12
+        draw.rounded_rectangle([bx, 228 - bh, bx + 6, 228], radius=3, fill=peach)
+
+    # ── MADE FOR YOU ROW (y: 254..352) ─────────────────────────────────────
+    draw.text((206, 252), "Made for you", font=f_title, fill=text_main)
+    libs = [("Punjabi Hits", "Party / Bass"), ("Bollywood Chill", "Slowed"), ("Lo-Fi Study", "Lo-Fi"), ("Global Pop", "Pop"), ("8D Spatial", "8D Audio")]
+    for li, (lname, lcat) in enumerate(libs):
+        lx = 206 + li * 148
+        draw.rounded_rectangle([lx, 280, lx + 136, 354], radius=14, fill=panel_bg, outline=(46, 40, 36, 255), width=1)
+        _paste_rounded(card, thumb_img, (lx + 8, 288, lx + 44, 324), radius=8)
+        draw = ImageDraw.Draw(card)
+        draw.text((lx + 10, 330), lname[:15], font=f_pill, fill=text_main)
+        draw.text((lx + 52, 294), lcat[:10], font=f_pill, fill=text_muted)
+
+    # ── RECENTLY / UP NEXT (y: 368..466) ───────────────────────────────────
+    draw.text((206, 368), "Now in Queue & Controls", font=f_title, fill=text_main)
+    draw.rounded_rectangle([206, 396, 936, 464], radius=16, fill=panel_bg, outline=(44, 38, 34, 255), width=1)
+    draw.text((224, 412), f"Active Track: {short_title} — {short_artist}", font=f_sub, fill=text_main)
+    draw.text((224, 436), f"Audio Filter: {filter_label}   |   Volume: {vol_pct}%   |   Duration: {dur_str}", font=f_pill, fill=text_muted)
+
+    # ── BOTTOM TRANSPORT BAR (y: 478..536) ─────────────────────────────────
+    draw.rounded_rectangle([190, 478, width - 6, height - 6], radius=16, fill=(18, 16, 14, 255), outline=(44, 38, 34, 255), width=1)
+    _paste_rounded(card, thumb_img, (206, 488, 244, 526), radius=8)
     draw = ImageDraw.Draw(card)
+    draw.text((254, 492), short_title[:18], font=f_pill, fill=text_main)
+    draw.text((254, 510), short_artist[:20], font=f_pill, fill=text_muted)
 
-    # Top notch tabs (<< Queue | Stats pill | Next >>)
-    draw.rounded_rectangle([264, 14, 354, 42], radius=14, fill=(247, 245, 242, 245))
-    draw.text((276, 21), "<< Queue", font=f_pill, fill=dark_text)
+    draw.text((470, 498), "<<    ||    >>" if not paused else "<<    >    >>", font=f_title, fill=peach)
 
-    draw.rounded_rectangle([396, 14, 564, 46], radius=16, fill=(247, 245, 242, 245))
-    draw.text((414, 23), f"♥ {likes}   ★ {stars}   🔖 {saves}", font=f_pill, fill=dark_text)
-
-    draw.rounded_rectangle([606, 14, 696, 42], radius=14, fill=(247, 245, 242, 245))
-    draw.text((620, 21), "Next >>", font=f_pill, fill=dark_text)
-
-    # Bottom frosted glass overlay box inside Hero (x: 270..590, y: 348..494)
-    glass = Image.new("RGBA", (320, 146), (25, 22, 28, 175))
-    gmask = Image.new("L", (320, 146), 0)
-    ImageDraw.Draw(gmask).rounded_rectangle([0, 0, 319, 145], radius=24, fill=255)
-    card.paste(glass, (270, 348), gmask)
-    draw = ImageDraw.Draw(card)
-    draw.rounded_rectangle([270, 348, 590, 494], radius=24, outline=(255, 255, 255, 90), width=1)
-
-    draw.text((288, 366), short_title, font=f_hero, fill=(255, 255, 255, 255))
-    draw.text((288, 402), short_artist, font=f_sub, fill=(225, 225, 232, 240))
-
-    # White Like | Star | Save pill inside glass box
-    draw.rounded_rectangle([288, 442, 540, 476], radius=17, fill=(247, 245, 242, 245))
-    draw.text((306, 452), f"♥ {likes}   |   ★ {stars}   |   🔖 {saves}", font=f_pill, fill=dark_text)
-
-    # Pink action circle next to glass box
-    draw.ellipse([612, 396, 668, 452], fill=pink)
-    draw.text((629, 412), "★", font=f_title, fill=(255, 255, 255, 255))
-
-    # ── RIGHT COLUMN (x: 730..936) ─────────────────────────────────────────
-    # Top-right track info card
-    draw.rounded_rectangle([730, 24, 936, 290], radius=22, fill=panel_bg, outline=(225, 221, 216, 255), width=1)
-    draw.ellipse([748, 42, 782, 76], fill=dark_text)
-    draw.text((761, 49), "i", font=f_title, fill=(255, 255, 255, 255))
-
-    draw.text((748, 94), "Track", font=f_pill, fill=muted_text)
-    draw.rounded_rectangle([748, 114, 918, 142], radius=14, fill=(255, 255, 255, 255), outline=(215, 210, 205, 255), width=1)
-    draw.text((758, 121), short_title[:20], font=f_pill, fill=dark_text)
-
-    draw.text((748, 156), "Filter", font=f_pill, fill=muted_text)
-    draw.rounded_rectangle([748, 176, 918, 204], radius=14, fill=(255, 255, 255, 255), outline=(215, 210, 205, 255), width=1)
-    draw.text((758, 183), filter_label, font=f_pill, fill=dark_text)
-
-    draw.text((748, 222), "Volume", font=f_sub, fill=muted_text)
-    draw.text((748, 244), f"{vol_pct}%", font=f_big_num, fill=dark_text)
-
-    # Bottom-right circular Media preview
-    draw.text((734, 312), "Media", font=f_title, fill=dark_text)
-    draw.text((870, 314), "<<  >>", font=f_pill, fill=muted_text)
-
-    circ_size = 156
-    cx, cy = 755, 348
-    circ_thumb = thumb_img.resize((circ_size, circ_size), Image.Resampling.LANCZOS)
-    cmask = Image.new("L", (circ_size, circ_size), 0)
-    ImageDraw.Draw(cmask).ellipse([0, 0, circ_size - 1, circ_size - 1], fill=255)
-    card.paste(circ_thumb, (cx, cy), cmask)
-    draw = ImageDraw.Draw(card)
-    draw.ellipse([cx, cy, cx + circ_size, cy + circ_size], outline=(220, 216, 210, 255), width=3)
+    # Progress & Volume bar
+    draw.rounded_rectangle([630, 504, 770, 510], radius=3, fill=(52, 46, 42, 255))
+    draw.rounded_rectangle([630, 504, 686, 510], radius=3, fill=peach)
+    draw.text((778, 499), dur_str, font=f_pill, fill=text_muted)
+    draw.text((846, 499), f"Vol {vol_pct}%", font=f_pill, fill=peach)
 
     buf = io.BytesIO()
     card.save(buf, format="PNG")
@@ -546,3 +535,21 @@ class MusicDashboardView(discord.ui.View):
         )
         embed.set_footer(text="Use /savedplaylist play to play all your saved songs!")
         await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @discord.ui.button(label="Vol -", emoji="🔉", style=discord.ButtonStyle.secondary, row=3)
+    async def vol_down_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        mq = self.cog._get_queue(self.guild_id)
+        mq.volume = max(0.0, round(mq.volume - 0.15, 2))
+        vc = interaction.guild.voice_client if interaction.guild else None
+        if vc and vc.source and isinstance(vc.source, discord.PCMVolumeTransformer):
+            vc.source.volume = mq.volume
+        await self._refresh_card(interaction)
+
+    @discord.ui.button(label="Vol +", emoji="🔊", style=discord.ButtonStyle.secondary, row=3)
+    async def vol_up_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        mq = self.cog._get_queue(self.guild_id)
+        mq.volume = min(1.0, round(mq.volume + 0.15, 2))
+        vc = interaction.guild.voice_client if interaction.guild else None
+        if vc and vc.source and isinstance(vc.source, discord.PCMVolumeTransformer):
+            vc.source.volume = mq.volume
+        await self._refresh_card(interaction)

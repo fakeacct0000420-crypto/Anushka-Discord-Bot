@@ -359,7 +359,7 @@ export function MidnightPlayer() {
           <div className="space-y-5">
             <div className="flex items-center gap-2 px-2">
               <Sparkles className="w-4 h-4 text-[#E8C4A8]" />
-              <span className="tracking-[0.28em] text-xs font-semibold text-[#F5EFEA]">ANUSHKA</span>
+              <span className="tracking-[0.22em] text-xs font-semibold text-[#F5EFEA]">AnushkaBot4</span>
             </div>
 
             <nav className="space-y-1 text-xs">
