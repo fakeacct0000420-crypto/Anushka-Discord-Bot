@@ -197,6 +197,11 @@ export function MidnightPlayer() {
       setState((prev) => ({
         ...prev,
         ...data,
+        playing: data.vcConnected ? data.playing : prev.playing,
+        paused: data.vcConnected ? data.paused : prev.paused,
+        likes: data.current ? data.likes : prev.likes,
+        stars: data.current ? data.stars : prev.stars,
+        saves: data.current ? data.saves : prev.saves,
         current: data.current || prev.current,
         libraries: data.libraries?.length ? data.libraries : prev.libraries,
         filters: data.filters?.length ? data.filters : prev.filters,
@@ -282,7 +287,19 @@ export function MidnightPlayer() {
           });
           if (res.ok) {
             const data = await res.json();
-            if (data.state) setState((prev) => ({ ...prev, ...data.state, current: data.state.current || prev.current }));
+            if (data.state) {
+              const s = data.state;
+              setState((prev) => ({
+                ...prev,
+                ...s,
+                playing: s.vcConnected ? s.playing : prev.playing,
+                paused: s.vcConnected ? s.paused : prev.paused,
+                likes: s.current ? s.likes : prev.likes,
+                stars: s.current ? s.stars : prev.stars,
+                saves: s.current ? s.saves : prev.saves,
+                current: s.current || prev.current,
+              }));
+            }
           }
         } catch {
           // ignore network hiccup; optimistic UI remains active
