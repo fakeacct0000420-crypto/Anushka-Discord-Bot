@@ -213,52 +213,56 @@ async def render_now_playing_card(
     saves: int = 0,
     elapsed_sec: int = 0,
 ) -> io.BytesIO:
-    """Render the sleek dark-slate Now Playing card matching Image 2 with live elapsed progress."""
-    width, height = 560, 520
-    bg_top = (34, 38, 50, 255)
-    bg_mid = (24, 28, 38, 255)
-    footer_bg = (19, 22, 30, 255)
-    pill_bg = (45, 50, 64, 255)
-    text_white = (244, 246, 250, 255)
-    text_muted = (150, 158, 176, 255)
-    accent_bar = (212, 194, 158, 255)
+    """Render the sleek pill-banner Now Playing card matching the FlaviBot-style reference with live progress & stats."""
+    width, height = 760, 196
+    card = Image.new("RGBA", (width, height), (0, 0, 0, 0))
 
-    card = Image.new("RGBA", (width, height), bg_mid)
-    bg = Image.new("RGBA", (width, height), bg_mid)
-    bg_draw = ImageDraw.Draw(bg)
-    for y in range(height):
-        if y < 370:
-            t = y / 370
-            r = int(bg_top[0] + (bg_mid[0] - bg_top[0]) * t)
-            g = int(bg_top[1] + (bg_mid[1] - bg_top[1]) * t)
-            b = int(bg_top[2] + (bg_mid[2] - bg_top[2]) * t)
-            bg_draw.line([(0, y), (width, y)], fill=(r, g, b, 255))
-        else:
-            bg_draw.line([(0, y), (width, y)], fill=footer_bg)
-
-    mask = Image.new("L", (width, height), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, width - 1, height - 1], radius=36, fill=255)
-    card.paste(bg, (0, 0), mask)
-    draw = ImageDraw.Draw(card)
-    draw.rounded_rectangle([1, 1, width - 2, height - 2], radius=36, outline=(255, 255, 255, 22), width=2)
-
-    # Fetch thumbnail once (with sleek dark vinyl fallback)
+    # Fetch thumbnail once (with sleek fallback)
     thumb_img = await _fetch_thumbnail(track.get("thumbnail"))
     if thumb_img is None:
-        thumb_img = Image.new("RGBA", (400, 400), (28, 32, 44, 255))
+        thumb_img = Image.new("RGBA", (200, 200), (24, 58, 66, 255))
         td = ImageDraw.Draw(thumb_img)
-        td.ellipse([70, 70, 330, 330], fill=(18, 21, 30, 255), outline=(140, 150, 175, 180), width=5)
-        td.ellipse([165, 165, 235, 235], fill=accent_bar)
+        td.ellipse([36, 36, 164, 164], fill=(18, 22, 28, 255), outline=(147, 51, 234, 220), width=5)
+        td.ellipse([86, 86, 114, 114], fill=(168, 85, 247, 255))
 
-    f_title = _load_font(25, bold=True)
+    # Sample dominant tint from thumbnail for ambient glow behind cover art
+    sample = thumb_img.resize((1, 1), Image.Resampling.BILINEAR).getpixel((0, 0))
+    sr, sg, sb = sample[0], sample[1], sample[2]
+
+    # Ambient dark gradient pill background
+    bg = Image.new("RGBA", (width, height), (16, 18, 24, 255))
+    bg_draw = ImageDraw.Draw(bg)
+    for x in range(width):
+        t = x / width
+        glow = max(0.0, 1.0 - abs(t - 0.22) * 2.2)
+        r = int(16 + sr * 0.38 * glow)
+        g = int(18 + sg * 0.38 * glow)
+        b = int(24 + sb * 0.38 * glow)
+        bg_draw.line([(x, 0), (x, height)], fill=(min(255, r), min(255, g), min(255, b), 255))
+
+    mask = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, width - 1, height - 1], radius=44, fill=255)
+    card.paste(bg, (0, 0), mask)
+    draw = ImageDraw.Draw(card)
+    draw.rounded_rectangle([1, 1, width - 2, height - 2], radius=44, outline=(255, 255, 255, 32), width=2)
+
+    # Left rounded-rectangle box for song cover art
+    thumb_size = 148
+    tx, ty = 24, (height - thumb_size) // 2
+    _paste_rounded(card, thumb_img, (tx, ty, tx + thumb_size, ty + thumb_size), radius=28)
+    draw = ImageDraw.Draw(card)
+    draw.rounded_rectangle([tx, ty, tx + thumb_size, ty + thumb_size], radius=28, outline=(255, 255, 255, 45), width=2)
+
+    f_title = _load_font(24, bold=True)
     f_artist = _load_font(16, bold=False)
-    f_meta = _load_font(15, bold=True)
-    f_small = _load_font(13, bold=True)
+    f_meta = _load_font(14, bold=True)
 
     title = (track.get("title") or "Unknown Track").strip()
+    if len(title) > 36:
+        title = title[:33] + "..."
     artist = (track.get("artist") or "YouTube / Spotify Audio").strip()
-    if len(artist) > 26:
-        artist = artist[:23] + "..."
+    if len(artist) > 40:
+        artist = artist[:37] + "..."
     filter_label = AUDIO_FILTERS.get(active_filter, AUDIO_FILTERS["reset"])[0]
     total_sec = int(track.get("duration") or 0)
     clamped_elapsed = min(elapsed_sec, total_sec) if total_sec > 0 else elapsed_sec
@@ -266,64 +270,35 @@ async def render_now_playing_card(
     total_str = format_duration(total_sec)
     vol_pct = int(round(volume * 100))
 
-    # Top-left Like pill & Top-right Filter/Star pill
-    draw.ellipse([34, 32, 74, 72], fill=pill_bg)
-    heart_col = (244, 92, 122, 255) if likes > 0 else text_white
-    draw.text((47, 43), "♥", font=f_meta, fill=heart_col)
-    if likes > 0:
-        draw.rounded_rectangle([82, 40, 128, 64], radius=12, fill=pill_bg)
-        draw.text((92, 45), f"{likes}", font=f_small, fill=text_white)
+    rx = tx + thumb_size + 26
+    draw.text((rx, 36), title, font=f_title, fill=(246, 247, 250, 255))
+    draw.text((rx, 68), artist, font=f_artist, fill=(200, 205, 216, 230))
 
-    draw.ellipse([width - 74, 32, width - 34, 72], fill=pill_bg)
-    draw.text((width - 61, 43), "☼", font=f_meta, fill=text_white)
-    if active_filter != "reset":
-        fw = max(78, len(filter_label) * 8 + 20)
-        draw.rounded_rectangle([width - 84 - fw, 40, width - 82, 64], radius=12, fill=pill_bg)
-        draw.text((width - 74 - fw, 45), filter_label, font=f_small, fill=accent_bar)
+    # Progress bar + real-time elapsed / total digits
+    bar_y = 112
+    bar_w = 190
+    draw.rounded_rectangle([rx, bar_y, rx + bar_w, bar_y + 8], radius=4, fill=(72, 62, 78, 220))
+    ratio = (clamped_elapsed / total_sec) if total_sec > 0 else 0.12
+    fill_w = max(10, int(bar_w * max(0.04, min(1.0, ratio))))
+    draw.rounded_rectangle([rx, bar_y, rx + fill_w, bar_y + 8], radius=4, fill=(168, 85, 247, 255))
+    draw.text((rx + bar_w + 12, bar_y - 4), f"{elapsed_str}/{total_str}", font=f_meta, fill=(215, 220, 230, 235))
 
-    # Center-left rounded square cover art (x: 42..226, y: 150..334)
-    _paste_rounded(card, thumb_img, (42, 150, 226, 334), radius=22)
-    draw = ImageDraw.Draw(card)
-    draw.rounded_rectangle([42, 150, 226, 334], radius=22, outline=(255, 255, 255, 28), width=1)
+    # Volume bar + percentage
+    vx = rx + bar_w + 116
+    vol_w = 96
+    draw.text((vx - 22, bar_y - 5), "🔊", font=f_meta, fill=(168, 85, 247, 255))
+    draw.rounded_rectangle([vx, bar_y, vx + vol_w, bar_y + 8], radius=4, fill=(72, 62, 78, 220))
+    draw.rounded_rectangle([vx, bar_y, vx + max(8, int(vol_w * volume)), bar_y + 8], radius=4, fill=(147, 51, 234, 255))
+    draw.text((vx + vol_w + 10, bar_y - 4), f"{vol_pct}%", font=f_meta, fill=(215, 220, 230, 235))
 
-    # Center-right Artist + Title + Transport circles (x: 252..526)
-    draw.text((252, 158), artist, font=f_artist, fill=text_muted)
-    wrapped = textwrap.wrap(title, width=18)[:2]
-    ty = 184
-    for line in wrapped:
-        draw.text((252, ty), line, font=f_title, fill=text_white)
-        ty += 31
+    # Bottom synced row: Like, Star, Save, and active Filter/Status pill
+    py = 144
+    draw.rounded_rectangle([rx, py, rx + 260, py + 30], radius=15, fill=(255, 255, 255, 20), outline=(255, 255, 255, 38), width=1)
+    draw.text((rx + 14, py + 7), f"♥ {likes}   |   ★ {stars}   |   🔖 {saves}", font=f_meta, fill=(240, 225, 232, 245))
 
-    # Circular Play/Pause, Prev, Next icons
-    cy = 286
-    draw.ellipse([252, cy, 300, cy + 48], fill=pill_bg)
-    draw.text((270, cy + 14), "▶" if paused else "❚❚", font=f_meta, fill=text_white)
-
-    draw.ellipse([312, cy + 6, 348, cy + 42], fill=pill_bg)
-    draw.text((322, cy + 15), "⏮", font=f_small, fill=text_white)
-
-    draw.ellipse([358, cy + 6, 394, cy + 42], fill=pill_bg)
-    draw.text((368, cy + 15), "⏭", font=f_small, fill=text_white)
-
-    # Bottom Footer: Real-time progress bar + timestamps
-    bar_x1, bar_x2, bar_y = 42, width - 42, 416
-    bar_w = bar_x2 - bar_x1
-    draw.rounded_rectangle([bar_x1, bar_y, bar_x2, bar_y + 6], radius=3, fill=(45, 50, 64, 255))
-    ratio = (clamped_elapsed / total_sec) if total_sec > 0 else 0.08
-    ratio = max(0.03, min(1.0, ratio))
-    fill_x = bar_x1 + int(bar_w * ratio)
-    for x in range(bar_x1, fill_x):
-        t = (x - bar_x1) / max(bar_w, 1)
-        r = int(146 + (212 - 146) * t)
-        g = int(152 + (194 - 152) * t)
-        b = int(186 + (158 - 186) * t)
-        draw.line([(x, bar_y), (x, bar_y + 6)], fill=(r, g, b, 255))
-
-    # Timestamps & bottom status
-    draw.text((42, 444), elapsed_str, font=f_meta, fill=text_muted)
-    mid_text = f"Vol {vol_pct}%   ·   ★ {stars}   ·   🔖 {saves}"
-    draw.text((196, 445), mid_text, font=f_small, fill=text_muted)
-    draw.text((width - 42 - max(36, len(total_str) * 9), 444), total_str, font=f_meta, fill=text_muted)
+    status_txt = "PAUSED" if paused else f"🎛️ {filter_label}"
+    draw.rounded_rectangle([rx + 274, py, width - 28, py + 30], radius=15, fill=(255, 255, 255, 20), outline=(255, 255, 255, 38), width=1)
+    draw.text((rx + 288, py + 7), status_txt[:22], font=f_meta, fill=(216, 180, 254, 245))
 
     buf = io.BytesIO()
     card.save(buf, format="PNG")
