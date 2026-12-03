@@ -26,6 +26,7 @@ import {
 import MorphOrb from "@/components/ui/ai-thiking-orb-and-input";
 import { LightBeamButton } from "@/components/ui/light-beam-button";
 import { DeveloperConsole } from "@/components/DeveloperConsole";
+import { MidnightPlayer } from "@/components/MidnightPlayer";
 import {
   CATEGORIES,
   COMMANDS,
@@ -52,7 +53,7 @@ interface BotStats {
   timestamp: string;
 }
 
-type NavTab = "overview" | "analytics" | "modules" | "strikes" | "commands" | "developer";
+type NavTab = "overview" | "music" | "analytics" | "modules" | "strikes" | "commands" | "developer";
 
 const INVITE_URL =
   "https://discord.com/oauth2/authorize?client_id=1558027236291121163&permissions=8&scope=bot%20applications.commands";
@@ -386,6 +387,7 @@ export default function App() {
             {(
               [
                 { id: "overview", label: "Overview" },
+                { id: "music", label: "Music Player" },
                 { id: "analytics", label: "Analytics" },
                 { id: "modules", label: "Modules" },
                 { id: "strikes", label: "Strikes" },
@@ -478,6 +480,11 @@ export default function App() {
             </LightBeamButton>
           </div>
         </motion.div>
+      </section>
+
+      {/* 16:9 MIDNIGHT INTERACTIVE MUSIC DASHBOARD */}
+      <section id="section-music" className="relative z-10 mx-auto max-w-[1320px] px-4 pb-16 scroll-mt-24">
+        <MidnightPlayer />
       </section>
 
       <main className="relative z-10 mx-auto max-w-[1060px] px-5 pb-24">

@@ -351,6 +351,8 @@ class Music(commands.Cog):
 
     async def apply_filter_from_ui(self, interaction: discord.Interaction, filter_key: str, view: MusicDashboardView):
         """Apply one of the 14 FFmpeg audio filters live and refresh the dashboard card."""
+        if not interaction.response.is_done():
+            await interaction.response.defer()
         mq = self._get_queue(interaction.guild_id)
         mq.audio_filter = filter_key
         vc = interaction.guild.voice_client if interaction.guild else None
@@ -360,6 +362,173 @@ class Music(commands.Cog):
             source = self._build_source(mq.current, mq.volume, mq.audio_filter)
             vc.play(source, after=lambda err: self._on_track_end(interaction.guild_id, err))
         await view._refresh_card(interaction)
+
+    async def get_api_state(self, guild_id: Optional[int] = None) -> dict:
+        """Return real-time music player state, libraries, and filter list for the web UI."""
+        await seed_curated_libraries()
+        libs = await curated_libraries_col.find({}, {"_id": 0}).to_list(length=20)
+        target_gid = guild_id
+        if target_gid is None:
+            for gid, mq in self._queues.items():
+                if mq.current:
+                    target_gid = gid
+                    break
+            if target_gid is None and self.bot.guilds:
+                target_gid = self.bot.guilds[0].id
+
+        mq = self._get_queue(target_gid) if target_gid else MusicQueue()
+        guild = self.bot.get_guild(target_gid) if target_gid else None
+        vc = guild.voice_client if guild else None
+        current = None
+        likes, stars, saves = 0, 0, 0
+        if mq.current:
+            tkey = mq.current.get("webpage_url") or mq.current.get("title", "")
+            likes, stars, saves = await get_track_stats(tkey)
+            current = {
+                "title": mq.current.get("title", "Unknown"),
+                "artist": mq.current.get("artist", "YouTube / Spotify Audio"),
+                "duration": mq.current.get("duration") or 0,
+                "thumbnail": mq.current.get("thumbnail") or "",
+                "webpage_url": tkey,
+            }
+        return {
+            "guildId": str(target_gid) if target_gid else None,
+            "guildName": guild.name if guild else "Anushka",
+            "vcConnected": bool(vc and vc.is_connected()),
+            "vcName": vc.channel.name if (vc and vc.channel) else None,
+            "playing": bool(vc and vc.is_playing()),
+            "paused": bool(vc and vc.is_paused()),
+            "loop": mq.loop,
+            "autoplay": mq.autoplay,
+            "volume": int(round(mq.volume * 100)),
+            "filter": mq.audio_filter,
+            "current": current,
+            "likes": likes,
+            "stars": stars,
+            "saves": saves,
+            "queue": [
+                {
+                    "title": t.get("title", "Unknown"),
+                    "artist": t.get("artist", ""),
+                    "duration": t.get("duration") or 0,
+                    "thumbnail": t.get("thumbnail") or "",
+                    "webpage_url": t.get("webpage_url") or "",
+                }
+                for t in mq.queue[:25]
+            ],
+            "libraries": libs,
+            "filters": [
+                {"key": k, "label": v[0], "emoji": v[1], "description": v[2]}
+                for k, v in AUDIO_FILTERS.items()
+            ],
+        }
+
+    async def api_action(self, payload: dict) -> dict:
+        """Execute a live player control action from the 16:9 Midnight Web UI."""
+        import random
+        from datetime import datetime, timezone
+        from utils.db import music_likes_col, music_stars_col
+
+        action = (payload.get("action") or "").strip().lower()
+        gid_raw = payload.get("guildId")
+        gid = int(gid_raw) if gid_raw else None
+        if gid is None:
+            for k, v in self._queues.items():
+                if v.current:
+                    gid = k
+                    break
+            if gid is None and self.bot.guilds:
+                gid = self.bot.guilds[0].id
+        if gid is None:
+            return {"ok": False, "error": "No guild connected"}
+
+        mq = self._get_queue(gid)
+        guild = self.bot.get_guild(gid)
+        vc = guild.voice_client if guild else None
+
+        if action == "pause" and vc and vc.is_playing():
+            vc.pause()
+        elif action == "resume" and vc and vc.is_paused():
+            vc.resume()
+        elif action == "toggle_pause" and vc:
+            if vc.is_playing():
+                vc.pause()
+            elif vc.is_paused():
+                vc.resume()
+        elif action == "skip" and vc and (vc.is_playing() or vc.is_paused()):
+            vc.stop()
+        elif action == "stop":
+            mq.queue.clear()
+            mq.current = None
+            mq.loop = False
+            mq.autoplay = False
+            if vc:
+                vc.stop()
+                await vc.disconnect()
+        elif action == "loop":
+            mq.loop = not mq.loop
+        elif action == "autoplay":
+            mq.autoplay = not mq.autoplay
+        elif action == "shuffle" and len(mq.queue) > 1:
+            random.shuffle(mq.queue)
+        elif action == "volume":
+            lvl = max(0, min(100, int(payload.get("value", 80))))
+            mq.volume = lvl / 100
+            if vc and vc.source and isinstance(vc.source, discord.PCMVolumeTransformer):
+                vc.source.volume = mq.volume
+        elif action == "filter":
+            fkey = str(payload.get("value", "reset"))
+            if fkey in AUDIO_FILTERS:
+                mq.audio_filter = fkey
+                if vc and mq.current and "url" in mq.current and (vc.is_playing() or vc.is_paused()):
+                    mq._restarting_filter = True
+                    vc.stop()
+                    source = self._build_source(mq.current, mq.volume, mq.audio_filter)
+                    vc.play(source, after=lambda err: self._on_track_end(gid, err))
+        elif action in ("like", "star", "save") and mq.current:
+            tkey = mq.current.get("webpage_url") or mq.current.get("title", "")
+            uid = 0  # web dashboard user
+            if action == "like":
+                ex = await music_likes_col.find_one({"user_id": uid, "track_key": tkey})
+                if ex:
+                    await music_likes_col.delete_one({"_id": ex["_id"]})
+                else:
+                    await music_likes_col.insert_one({"user_id": uid, "track_key": tkey, "title": mq.current.get("title", ""), "created_at": datetime.now(timezone.utc).isoformat()})
+            elif action == "star":
+                ex = await music_stars_col.find_one({"user_id": uid, "track_key": tkey})
+                if ex:
+                    await music_stars_col.delete_one({"_id": ex["_id"]})
+                else:
+                    await music_stars_col.insert_one({"user_id": uid, "track_key": tkey, "title": mq.current.get("title", ""), "created_at": datetime.now(timezone.utc).isoformat()})
+            elif action == "save":
+                await music_playlists_col.update_one(
+                    {"user_id": uid},
+                    {"$addToSet": {"tracks": {"title": mq.current.get("title", ""), "webpage_url": tkey, "search": tkey}}, "$setOnInsert": {"name": "Dashboard Saved Playlist"}},
+                    upsert=True,
+                )
+        elif action == "play_query" and vc and vc.is_connected():
+            q = (payload.get("query") or "").strip()
+            if q:
+                info = await self._extract(q)
+                if info and info.get("url"):
+                    track = {
+                        "title": info.get("title", q),
+                        "artist": info.get("artist", "YouTube / Spotify Audio"),
+                        "duration": info.get("duration"),
+                        "thumbnail": info.get("thumbnail"),
+                        "url": info["url"],
+                        "webpage_url": info.get("webpage_url", ""),
+                        "user_agent": (info.get("http_headers") or {}).get("User-Agent", ""),
+                    }
+                    mq.queue.clear()
+                    mq.current = track
+                    if vc.is_playing() or vc.is_paused():
+                        mq._restarting_filter = True
+                        vc.stop()
+                    source = self._build_source(track, mq.volume, mq.audio_filter)
+                    vc.play(source, after=lambda err: self._on_track_end(gid, err))
+
+        return {"ok": True, "state": await self.get_api_state(gid)}
 
     async def _send_dashboard(self, ctx: commands.Context, mq: MusicQueue, track: dict, extra_note: str = ""):
         """Render the Now Playing card and send it with the interactive MusicDashboardView."""

@@ -157,14 +157,24 @@ async def help_cmd(ctx: commands.Context, *, query: str = None):
     await ctx.send(embed=embed)
 
 
-# ── optional health check server for cloud hosting (Render, Railway, etc.) ────
-async def start_health_server():
-    port_str = os.getenv("PORT")
-    if not port_str:
-        return
+# ── optional health check + live music API server (Render, local web UI) ─────
+async def start_health_server(bot: Optional[Codex] = None):
+    port_str = os.getenv("PORT", "10000")
     try:
         port = int(port_str)
-        app = web.Application()
+
+        @web.middleware
+        async def cors_middleware(request, handler):
+            if request.method == "OPTIONS":
+                resp = web.Response(status=204)
+            else:
+                resp = await handler(request)
+            resp.headers["Access-Control-Allow-Origin"] = "*"
+            resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+            return resp
+
+        app = web.Application(middlewares=[cors_middleware])
 
         async def health_handler(request):
             return web.json_response({
@@ -173,24 +183,44 @@ async def start_health_server():
                 "uptime": "active"
             })
 
+        async def music_state_handler(request):
+            cog = bot.get_cog("Music") if bot else None
+            if not cog:
+                return web.json_response({"error": "Music cog not loaded"}, status=503)
+            gid_q = request.query.get("guildId")
+            gid = int(gid_q) if gid_q and gid_q.isdigit() else None
+            return web.json_response(await cog.get_api_state(gid))
+
+        async def music_action_handler(request):
+            cog = bot.get_cog("Music") if bot else None
+            if not cog:
+                return web.json_response({"error": "Music cog not loaded"}, status=503)
+            try:
+                payload = await request.json()
+            except Exception:
+                payload = {}
+            return web.json_response(await cog.api_action(payload))
+
         app.router.add_get("/", health_handler)
         app.router.add_get("/health", health_handler)
+        app.router.add_get("/api/music/state", music_state_handler)
+        app.router.add_post("/api/music/action", music_action_handler)
 
         runner = web.AppRunner(app)
         await runner.setup()
         site = web.TCPSite(runner, "0.0.0.0", port)
         await site.start()
-        log.info("Cloud health server listening on port %d", port)
+        log.info("Cloud health & Music API server listening on port %d", port)
     except Exception as e:
         log.warning("Could not start cloud health server on port %s: %s", port_str, e)
 
 
 # ── entrypoint ────────────────────────────────────────────────────────────────
 async def main():
-    await start_health_server()
     try:
         bot = Codex()
         bot.add_command(help_cmd)
+        await start_health_server(bot)
         async with bot:
             await bot.start(TOKEN)
     except discord.errors.PrivilegedIntentsRequired:
@@ -201,6 +231,7 @@ async def main():
         safe_intents = discord.Intents.default()
         fallback_bot = Codex(intents_override=safe_intents)
         fallback_bot.add_command(help_cmd)
+        await start_health_server(fallback_bot)
         async with fallback_bot:
             await fallback_bot.start(TOKEN)
 

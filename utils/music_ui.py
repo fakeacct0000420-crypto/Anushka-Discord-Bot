@@ -391,11 +391,22 @@ class MusicDashboardView(discord.ui.View):
         mq = cog._get_queue(guild_id)
 
         self.add_item(FilterSelect(active_filter=active_filter))
+        self.add_item(
+            discord.ui.Button(
+                label="Open Live UI",
+                emoji="🎛️",
+                style=discord.ButtonStyle.link,
+                url="https://anushka-discord-bot.vercel.app/#music",
+                row=3,
+            )
+        )
         self.pause_btn.label = "Resume" if paused else "Pause"
         self.loop_btn.style = discord.ButtonStyle.primary if mq.loop else discord.ButtonStyle.secondary
         self.autoplay_btn.style = discord.ButtonStyle.success if mq.autoplay else discord.ButtonStyle.secondary
 
     async def _refresh_card(self, interaction: discord.Interaction):
+        if not interaction.response.is_done():
+            await interaction.response.defer()
         mq = self.cog._get_queue(self.guild_id)
         vc = interaction.guild.voice_client if interaction.guild else None
         paused = bool(vc and vc.is_paused())
@@ -413,7 +424,10 @@ class MusicDashboardView(discord.ui.View):
         )
         new_view = MusicDashboardView(self.cog, self.guild_id, track, active_filter=mq.audio_filter, paused=paused)
         file = discord.File(buf, filename="now_playing.png")
-        await interaction.response.edit_message(attachments=[file], view=new_view)
+        if interaction.message:
+            await interaction.message.edit(attachments=[file], view=new_view)
+        else:
+            await interaction.edit_original_response(attachments=[file], view=new_view)
 
     @discord.ui.button(label="Pause", style=discord.ButtonStyle.secondary, row=1)
     async def pause_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
