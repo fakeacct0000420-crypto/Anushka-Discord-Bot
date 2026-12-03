@@ -25,6 +25,14 @@ except ImportError:
 
 from utils.checks import is_music_dj
 from utils.dave_patch import apply_dave_patch
+from utils.db import curated_libraries_col, music_playlists_col
+from utils.music_ui import (
+    AUDIO_FILTERS,
+    MusicDashboardView,
+    get_track_stats,
+    render_now_playing_card,
+    seed_curated_libraries,
+)
 
 apply_dave_patch()
 
@@ -60,7 +68,10 @@ class MusicQueue:
         self.current: Optional[dict] = None
         self.voice_client: Optional[discord.VoiceClient] = None
         self.loop: bool = False
+        self.autoplay: bool = False
+        self.audio_filter: str = "reset"
         self.volume: float = 0.8
+        self._restarting_filter: bool = False
 
 
 async def resolve_spotify_query(url: str) -> Optional[dict]:
@@ -156,6 +167,8 @@ def _ytdlp_extract_worker(search_term: str, opts: dict, is_playlist: bool = Fals
         info = info["entries"][0]
     return {
         "title": info.get("title", "Unknown"),
+        "artist": info.get("artist") or info.get("uploader") or info.get("channel") or "YouTube / Spotify Audio",
+        "duration": info.get("duration"),
         "url": info.get("url"),
         "webpage_url": info.get("webpage_url", ""),
         "thumbnail": info.get("thumbnail"),
@@ -178,6 +191,12 @@ class Music(commands.Cog):
             except Exception as exc:
                 log.warning("Could not start ProcessPoolExecutor, using default thread pool: %s", exc)
         return self._extract_pool
+
+    async def cog_load(self):
+        try:
+            await seed_curated_libraries()
+        except Exception as exc:
+            log.warning("Failed to seed curated libraries: %s", exc)
 
     async def cog_unload(self):
         if self._extract_pool is not None:
@@ -212,18 +231,22 @@ class Music(commands.Cog):
         return info
 
     @staticmethod
-    def _build_source(track: dict, volume: float) -> discord.PCMVolumeTransformer:
-        """Create an FFmpeg PCM audio source wrapped with volume control."""
+    def _build_source(track: dict, volume: float, audio_filter: str = "reset") -> discord.PCMVolumeTransformer:
+        """Create an FFmpeg PCM audio source wrapped with volume control and optional audio filter."""
         before = FFMPEG_BEFORE_BASE
         ua = track.get("user_agent")
         if ua:
             safe_ua = ua.replace('"', "")
             before = f'{before} -user_agent "{safe_ua}"'
+        options = FFMPEG_OPTS["options"]
+        af_chain = AUDIO_FILTERS.get(audio_filter, ("", "", "", ""))[3]
+        if af_chain:
+            options = f'{options} -af "{af_chain}"'
         raw = discord.FFmpegPCMAudio(
             track["url"],
             executable=FFMPEG_EXE,
             before_options=before,
-            options=FFMPEG_OPTS["options"],
+            options=options,
         )
         return discord.PCMVolumeTransformer(raw, volume=volume)
 
@@ -276,10 +299,13 @@ class Music(commands.Cog):
             return
         track["url"] = info["url"]
         track["title"] = info.get("title", track["title"])
+        track["artist"] = info.get("artist", track.get("artist", "YouTube / Spotify Audio"))
+        track["duration"] = info.get("duration", track.get("duration"))
+        track["thumbnail"] = info.get("thumbnail", track.get("thumbnail"))
         track["webpage_url"] = info.get("webpage_url", track.get("webpage_url", ""))
         track["user_agent"] = (info.get("http_headers") or {}).get("User-Agent", "")
         try:
-            source = self._build_source(track, mq.volume)
+            source = self._build_source(track, mq.volume, mq.audio_filter)
             mq.voice_client.play(source, after=lambda err: self._on_track_end(guild_id, err))
         except Exception as exc:
             log.error("Failed to start lazy track in guild %s: %s", guild_id, exc)
@@ -288,14 +314,24 @@ class Music(commands.Cog):
     def _on_track_end(self, guild_id: int, error: Optional[Exception]):
         if error:
             log.error("Voice playback error in guild %s: %s", guild_id, error)
+        mq = self._get_queue(guild_id)
+        if mq._restarting_filter:
+            mq._restarting_filter = False
+            return
         self.bot.loop.call_soon_threadsafe(self._play_next, guild_id)
 
     def _play_next(self, guild_id: int):
         """Called when the current track ends; play the next or stop."""
         mq = self._get_queue(guild_id)
-        if mq.loop and mq.current:
-            mq.queue.insert(0, mq.current)
+        prev = mq.current
+        if mq.loop and prev:
+            mq.queue.insert(0, prev)
         if not mq.queue:
+            if mq.autoplay and prev and mq.voice_client and mq.voice_client.is_connected():
+                auto_track = {"title": f"{prev['title']} Mix", "search": f"{prev.get('artist', '')} {prev['title']} mix audio"}
+                mq.current = auto_track
+                asyncio.run_coroutine_threadsafe(self._resolve_and_play(guild_id, auto_track), self.bot.loop)
+                return
             mq.current = None
             return
         if not mq.voice_client or not mq.voice_client.is_connected():
@@ -307,11 +343,41 @@ class Music(commands.Cog):
             asyncio.run_coroutine_threadsafe(self._resolve_and_play(guild_id, track), self.bot.loop)
             return
         try:
-            source = self._build_source(track, mq.volume)
+            source = self._build_source(track, mq.volume, mq.audio_filter)
             mq.voice_client.play(source, after=lambda err: self._on_track_end(guild_id, err))
         except Exception as exc:
             log.error("Failed to start next track in guild %s: %s", guild_id, exc)
             self._play_next(guild_id)
+
+    async def apply_filter_from_ui(self, interaction: discord.Interaction, filter_key: str, view: MusicDashboardView):
+        """Apply one of the 14 FFmpeg audio filters live and refresh the dashboard card."""
+        mq = self._get_queue(interaction.guild_id)
+        mq.audio_filter = filter_key
+        vc = interaction.guild.voice_client if interaction.guild else None
+        if vc and mq.current and "url" in mq.current and (vc.is_playing() or vc.is_paused()):
+            mq._restarting_filter = True
+            vc.stop()
+            source = self._build_source(mq.current, mq.volume, mq.audio_filter)
+            vc.play(source, after=lambda err: self._on_track_end(interaction.guild_id, err))
+        await view._refresh_card(interaction)
+
+    async def _send_dashboard(self, ctx: commands.Context, mq: MusicQueue, track: dict, extra_note: str = ""):
+        """Render the Now Playing card and send it with the interactive MusicDashboardView."""
+        tkey = track.get("webpage_url") or track.get("title", "")
+        likes, stars, saves = await get_track_stats(tkey)
+        buf = await render_now_playing_card(
+            track,
+            volume=mq.volume,
+            active_filter=mq.audio_filter,
+            paused=False,
+            likes=likes,
+            stars=stars,
+            saves=saves,
+        )
+        file = discord.File(buf, filename="now_playing.png")
+        view = MusicDashboardView(self, ctx.guild.id, track, active_filter=mq.audio_filter, paused=False)
+        content = extra_note if extra_note else None
+        await ctx.send(content=content, file=file, view=view)
 
     async def _ensure_vc(self, ctx: commands.Context) -> Optional[discord.VoiceClient]:
         """Verify voice permissions and connect/move to the caller's voice channel."""
@@ -363,19 +429,23 @@ class Music(commands.Cog):
     @is_music_dj()
     async def play(self, ctx: commands.Context, *, query: str):
         """Play a song from YouTube or Spotify (URL or search terms)."""
+        if ctx.interaction and not ctx.interaction.response.is_done():
+            await ctx.defer()
         vc = await self._ensure_vc(ctx)
         if vc is None:
             return
         mq = self._get_queue(ctx.guild.id)
 
-        async with ctx.typing():
-            info = await self._extract(query)
+        info = await self._extract(query)
 
         if not info or "url" not in info:
             return await ctx.send(embed=self._embed(discord.Color.red(), "❌ Not Found", "Couldn't find anything for that query."))
 
         track = {
             "title": info.get("title", "Unknown"),
+            "artist": info.get("artist", "YouTube / Spotify Audio"),
+            "duration": info.get("duration"),
+            "thumbnail": info.get("thumbnail"),
             "url": info["url"],
             "webpage_url": info.get("webpage_url", ""),
             "user_agent": (info.get("http_headers") or {}).get("User-Agent", ""),
@@ -394,7 +464,7 @@ class Music(commands.Cog):
         else:
             mq.current = track
             try:
-                source = self._build_source(track, mq.volume)
+                source = self._build_source(track, mq.volume, mq.audio_filter)
                 vc.play(source, after=lambda err: self._on_track_end(ctx.guild.id, err))
                 conn = getattr(vc, "_connection", None)
                 log.info(
@@ -418,25 +488,20 @@ class Music(commands.Cog):
                         f"Could not initialize audio playback: `{e}`",
                     )
                 )
-            await ctx.send(
-                embed=self._embed(
-                    discord.Color.green(),
-                    "🎵 Now Playing",
-                    f"[{track['title']}]({track['webpage_url']})\nRequested by {ctx.author.mention}",
-                )
-            )
+            await self._send_dashboard(ctx, mq, track)
 
     @commands.hybrid_command(name="playplaylist", aliases=["pp", "playlist"])
     @is_music_dj()
     async def playplaylist(self, ctx: commands.Context, *, query: str):
         """Play or queue a full YouTube or Spotify playlist/album (up to 50 tracks)."""
+        if ctx.interaction and not ctx.interaction.response.is_done():
+            await ctx.defer()
         vc = await self._ensure_vc(ctx)
         if vc is None:
             return
         mq = self._get_queue(ctx.guild.id)
 
-        async with ctx.typing():
-            tracks = await self._extract_playlist(query, limit=50)
+        tracks = await self._extract_playlist(query, limit=50)
 
         if not tracks:
             return await ctx.send(
@@ -462,17 +527,19 @@ class Music(commands.Cog):
 
         first = None
         remaining = list(tracks)
-        async with ctx.typing():
-            while remaining:
-                candidate = remaining.pop(0)
-                info = await self._extract(candidate.get("search") or candidate["webpage_url"])
-                if info and "url" in info:
-                    candidate["url"] = info["url"]
-                    candidate["title"] = info.get("title", candidate["title"])
-                    candidate["webpage_url"] = info.get("webpage_url", candidate.get("webpage_url", ""))
-                    candidate["user_agent"] = (info.get("http_headers") or {}).get("User-Agent", "")
-                    first = candidate
-                    break
+        while remaining:
+            candidate = remaining.pop(0)
+            info = await self._extract(candidate.get("search") or candidate["webpage_url"])
+            if info and "url" in info:
+                candidate["url"] = info["url"]
+                candidate["title"] = info.get("title", candidate["title"])
+                candidate["artist"] = info.get("artist", "YouTube / Spotify Audio")
+                candidate["duration"] = info.get("duration")
+                candidate["thumbnail"] = info.get("thumbnail")
+                candidate["webpage_url"] = info.get("webpage_url", candidate.get("webpage_url", ""))
+                candidate["user_agent"] = (info.get("http_headers") or {}).get("User-Agent", "")
+                first = candidate
+                break
 
         if not first:
             return await ctx.send(
@@ -486,7 +553,7 @@ class Music(commands.Cog):
         mq.current = first
         mq.queue.extend(remaining)
         try:
-            source = self._build_source(first, mq.volume)
+            source = self._build_source(first, mq.volume, mq.audio_filter)
             vc.play(source, after=lambda err: self._on_track_end(ctx.guild.id, err))
         except Exception as e:
             log.error("Playlist playback initialization failed: %s", e)
@@ -498,14 +565,7 @@ class Music(commands.Cog):
                 )
             )
 
-        await ctx.send(
-            embed=self._embed(
-                discord.Color.green(),
-                "🎶 Playlist Playing",
-                f"**Now Playing:** [{first['title']}]({first['webpage_url']})\n"
-                f"Queued **{len(remaining)}** more track(s) · Requested by {ctx.author.mention}",
-            )
-        )
+        await self._send_dashboard(ctx, mq, first, extra_note=f"🎶 Queued **{len(remaining)}** more track(s) from playlist.")
 
     @commands.hybrid_command(name="skip", aliases=["s"])
     @is_music_dj()
@@ -623,6 +683,155 @@ class Music(commands.Cog):
         embed = self._embed(discord.Color.green(), f"🖼️ {meta.get('title', 'Spotify Cover')}")
         embed.set_image(url=meta["thumbnail"])
         await ctx.send(embed=embed)
+
+    async def _play_track_list(
+        self,
+        ctx: commands.Context,
+        tracks: list[dict],
+        label: str,
+        default_filter: Optional[str] = None,
+    ):
+        """Queue and start playing a list of saved/library tracks."""
+        vc = await self._ensure_vc(ctx)
+        if vc is None:
+            return
+        mq = self._get_queue(ctx.guild.id)
+        if default_filter and default_filter in AUDIO_FILTERS:
+            mq.audio_filter = default_filter
+        prepared = [
+            {
+                "title": t.get("title", "Unknown"),
+                "search": t.get("search") or t.get("webpage_url") or t.get("title", ""),
+                "webpage_url": t.get("webpage_url", ""),
+                "requester": ctx.author,
+            }
+            for t in tracks
+        ]
+        if vc.is_playing() or vc.is_paused():
+            mq.queue.extend(prepared)
+            return await ctx.send(
+                embed=self._embed(
+                    discord.Color.blurple(),
+                    f"📋 Queued {label}",
+                    f"Added **{len(prepared)}** track(s) to the queue.",
+                )
+            )
+        first = None
+        remaining = list(prepared)
+        while remaining:
+            candidate = remaining.pop(0)
+            info = await self._extract(candidate["search"])
+            if info and "url" in info:
+                candidate.update({
+                    "url": info["url"],
+                    "title": info.get("title", candidate["title"]),
+                    "artist": info.get("artist", "YouTube / Spotify Audio"),
+                    "duration": info.get("duration"),
+                    "thumbnail": info.get("thumbnail"),
+                    "webpage_url": info.get("webpage_url", candidate.get("webpage_url", "")),
+                    "user_agent": (info.get("http_headers") or {}).get("User-Agent", ""),
+                })
+                first = candidate
+                break
+        if not first:
+            return await ctx.send(embed=self._embed(discord.Color.red(), "❌ Playback Error", "Could not extract playable audio."))
+        mq.current = first
+        mq.queue.extend(remaining)
+        source = self._build_source(first, mq.volume, mq.audio_filter)
+        vc.play(source, after=lambda err: self._on_track_end(ctx.guild.id, err))
+        await self._send_dashboard(ctx, mq, first, extra_note=f"🎶 Playing **{label}** ({len(remaining)} queued).")
+
+    @commands.hybrid_group(name="savedplaylist", invoke_without_command=True)
+    async def savedplaylist_group(self, ctx: commands.Context):
+        """View or play your personal saved playlist."""
+        await self.savedplaylist_list(ctx)
+
+    @savedplaylist_group.command(name="list")
+    async def savedplaylist_list(self, ctx: commands.Context):
+        """List all tracks in your personal saved playlist."""
+        doc = await music_playlists_col.find_one({"user_id": ctx.author.id})
+        tracks = (doc or {}).get("tracks") or []
+        if not tracks:
+            return await ctx.send("Your saved playlist is empty. Click **🔖 Save** on any Now Playing card!")
+        lines = "\n".join(f"`{i}.` {t['title']}" for i, t in enumerate(tracks[:20], 1))
+        await ctx.send(embed=self._embed(discord.Color.from_rgb(139, 13, 26), f"📂 {ctx.author.display_name}'s Saved Playlist ({len(tracks)})", lines))
+
+    @savedplaylist_group.command(name="play")
+    @is_music_dj()
+    async def savedplaylist_play(self, ctx: commands.Context):
+        """Play all tracks from your personal saved playlist."""
+        if ctx.interaction and not ctx.interaction.response.is_done():
+            await ctx.defer()
+        doc = await music_playlists_col.find_one({"user_id": ctx.author.id})
+        tracks = (doc or {}).get("tracks") or []
+        if not tracks:
+            return await ctx.send("Your saved playlist is empty. Click **🔖 Save** on any song first!")
+        await self._play_track_list(ctx, tracks, f"{ctx.author.display_name}'s Saved Playlist")
+
+    @commands.hybrid_group(name="libraries", invoke_without_command=True)
+    async def libraries_group(self, ctx: commands.Context):
+        """Browse curated bot playlists & libraries stored in the database."""
+        await self.libraries_list(ctx)
+
+    @libraries_group.command(name="list")
+    async def libraries_list(self, ctx: commands.Context):
+        """List all curated & imported music libraries in the database."""
+        await seed_curated_libraries()
+        libs = await curated_libraries_col.find({}).to_list(length=25)
+        lines = [
+            f"`{lib['slug']}` — **{lib['name']}** ({lib.get('category', 'Mix')}, {len(lib.get('tracks', []))} tracks)"
+            for lib in libs
+        ]
+        embed = self._embed(
+            discord.Color.from_rgb(139, 13, 26),
+            "📚 Anushka Music Libraries",
+            "\n".join(lines) or "No libraries found.",
+        )
+        embed.set_footer(text="Use /libraries play <slug> or /libraries import <slug> <playlist_url>")
+        await ctx.send(embed=embed)
+
+    @libraries_group.command(name="play")
+    @is_music_dj()
+    async def libraries_play(self, ctx: commands.Context, slug: str):
+        """Play a curated or imported library from the database by slug."""
+        if ctx.interaction and not ctx.interaction.response.is_done():
+            await ctx.defer()
+        await seed_curated_libraries()
+        lib = await curated_libraries_col.find_one({"slug": slug.strip().lower()})
+        if not lib or not lib.get("tracks"):
+            return await ctx.send(f"Library `{slug}` not found. Run `/libraries list` to see available slugs.")
+        await self._play_track_list(ctx, lib["tracks"], lib["name"], default_filter=lib.get("default_filter"))
+
+    @libraries_group.command(name="import")
+    @is_music_dj()
+    async def libraries_import(self, ctx: commands.Context, slug: str, url: str):
+        """Grab any YouTube or Spotify playlist (e.g. from FlaviBot/other bots) into the database."""
+        if ctx.interaction and not ctx.interaction.response.is_done():
+            await ctx.defer()
+        tracks = await self._extract_playlist(url, limit=50)
+        if not tracks:
+            return await ctx.send("❌ Could not extract tracks from that playlist URL.")
+        clean_slug = re.sub(r"[^a-z0-9-]", "-", slug.strip().lower()).strip("-") or "custom-library"
+        await curated_libraries_col.update_one(
+            {"slug": clean_slug},
+            {
+                "$set": {
+                    "slug": clean_slug,
+                    "name": slug.strip(),
+                    "category": "Imported",
+                    "source": url,
+                    "tracks": tracks,
+                }
+            },
+            upsert=True,
+        )
+        await ctx.send(
+            embed=self._embed(
+                discord.Color.green(),
+                "✅ Library Imported",
+                f"Saved **{len(tracks)}** track(s) into database library `{clean_slug}`.\nPlay anytime with `/libraries play {clean_slug}`.",
+            )
+        )
 
 
 async def setup(bot: commands.Bot):

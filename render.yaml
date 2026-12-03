@@ -20,6 +20,6 @@ services:
       - key: ENABLE_PRIVILEGED_INTENTS
         value: "true"
       - key: PREFIX
-        value: "!"
+        value: "$"
       - key: PORT
         value: "10000"

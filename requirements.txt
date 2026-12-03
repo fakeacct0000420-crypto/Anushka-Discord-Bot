@@ -9,3 +9,5 @@ imageio-ffmpeg>=0.4.9
 davey>=0.1.0
 aiohttp>=3.9.0
 beautifulsoup4>=4.12.0
+pillow>=10.0.0
+mongomock-motor>=0.0.29

@@ -40,3 +40,7 @@ economy_col   = db["economy"]    # User wallet & bank balances
 family_col    = db["family"]     # Marriage & adoption relationships
 tags_col      = db["tags"]       # Per-guild custom tags
 giveaways_col = db["giveaways"]  # Active & past giveaways
+music_likes_col       = db["music_likes"]       # User-liked tracks
+music_stars_col       = db["music_stars"]       # User-starred tracks
+music_playlists_col   = db["music_playlists"]   # User personal saved playlists
+curated_libraries_col = db["curated_libraries"] # Curated & imported bot libraries/playlists
