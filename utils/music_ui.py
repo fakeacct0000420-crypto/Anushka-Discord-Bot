@@ -6,6 +6,7 @@ filters, Like / Star / Save playlist persistence, and curated library seeds.
 """
 import io
 import logging
+import textwrap
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Optional
 
@@ -210,132 +211,119 @@ async def render_now_playing_card(
     likes: int = 0,
     stars: int = 0,
     saves: int = 0,
+    elapsed_sec: int = 0,
 ) -> io.BytesIO:
-    """Render a 16:9 (960x540) AnushkaBot4 dark-luxury Now Playing card matching the live web UI."""
-    width, height = 960, 540  # exact 16:9 ratio
-    bg_dark = (11, 10, 9, 255)
-    sidebar_bg = (14, 12, 11, 255)
-    panel_bg = (24, 21, 19, 255)
-    peach = (232, 196, 168, 255)
-    text_main = (245, 239, 234, 255)
-    text_muted = (154, 144, 136, 255)
+    """Render the sleek dark-slate Now Playing card matching Image 2 with live elapsed progress."""
+    width, height = 560, 520
+    bg_top = (34, 38, 50, 255)
+    bg_mid = (24, 28, 38, 255)
+    footer_bg = (19, 22, 30, 255)
+    pill_bg = (45, 50, 64, 255)
+    text_white = (244, 246, 250, 255)
+    text_muted = (150, 158, 176, 255)
+    accent_bar = (212, 194, 158, 255)
 
-    card = Image.new("RGBA", (width, height), bg_dark)
+    card = Image.new("RGBA", (width, height), bg_mid)
+    bg = Image.new("RGBA", (width, height), bg_mid)
+    bg_draw = ImageDraw.Draw(bg)
+    for y in range(height):
+        if y < 370:
+            t = y / 370
+            r = int(bg_top[0] + (bg_mid[0] - bg_top[0]) * t)
+            g = int(bg_top[1] + (bg_mid[1] - bg_top[1]) * t)
+            b = int(bg_top[2] + (bg_mid[2] - bg_top[2]) * t)
+            bg_draw.line([(0, y), (width, y)], fill=(r, g, b, 255))
+        else:
+            bg_draw.line([(0, y), (width, y)], fill=footer_bg)
+
+    mask = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, width - 1, height - 1], radius=36, fill=255)
+    card.paste(bg, (0, 0), mask)
     draw = ImageDraw.Draw(card)
-    draw.rounded_rectangle([2, 2, width - 3, height - 3], radius=24, fill=bg_dark, outline=(42, 35, 30, 255), width=2)
+    draw.rounded_rectangle([1, 1, width - 2, height - 2], radius=36, outline=(255, 255, 255, 22), width=2)
 
-    # Fetch thumbnail once (with sleek fallback)
+    # Fetch thumbnail once (with sleek dark vinyl fallback)
     thumb_img = await _fetch_thumbnail(track.get("thumbnail"))
     if thumb_img is None:
-        thumb_img = Image.new("RGBA", (540, 540), (34, 28, 25, 255))
+        thumb_img = Image.new("RGBA", (400, 400), (28, 32, 44, 255))
         td = ImageDraw.Draw(thumb_img)
-        td.ellipse([110, 110, 430, 430], fill=(20, 17, 16, 255), outline=peach, width=6)
-        td.ellipse([230, 230, 310, 310], fill=peach)
+        td.ellipse([70, 70, 330, 330], fill=(18, 21, 30, 255), outline=(140, 150, 175, 180), width=5)
+        td.ellipse([165, 165, 235, 235], fill=accent_bar)
 
-    f_brand = _load_font(15, bold=True)
-    f_hero = _load_font(30, bold=True)
-    f_title = _load_font(18, bold=True)
-    f_sub = _load_font(14, bold=False)
-    f_pill = _load_font(12, bold=True)
+    f_title = _load_font(25, bold=True)
+    f_artist = _load_font(16, bold=False)
+    f_meta = _load_font(15, bold=True)
+    f_small = _load_font(13, bold=True)
 
     title = (track.get("title") or "Unknown Track").strip()
-    short_title = title[:26] + "..." if len(title) > 29 else title
     artist = (track.get("artist") or "YouTube / Spotify Audio").strip()
-    short_artist = artist[:30] + "..." if len(artist) > 33 else artist
+    if len(artist) > 26:
+        artist = artist[:23] + "..."
     filter_label = AUDIO_FILTERS.get(active_filter, AUDIO_FILTERS["reset"])[0]
-    dur_str = format_duration(track.get("duration"))
+    total_sec = int(track.get("duration") or 0)
+    clamped_elapsed = min(elapsed_sec, total_sec) if total_sec > 0 else elapsed_sec
+    elapsed_str = format_duration(clamped_elapsed) if clamped_elapsed > 0 else "0:00"
+    total_str = format_duration(total_sec)
     vol_pct = int(round(volume * 100))
 
-    # ── LEFT SIDEBAR (x: 4..186) ───────────────────────────────────────────
-    draw.rounded_rectangle([4, 4, 186, height - 5], radius=22, fill=sidebar_bg)
-    draw.line([(186, 16), (186, height - 16)], fill=(38, 33, 29, 255), width=1)
-    draw.text((20, 24), "✦ AnushkaBot4", font=f_brand, fill=text_main)
+    # Top-left Like pill & Top-right Filter/Star pill
+    draw.ellipse([34, 32, 74, 72], fill=pill_bg)
+    heart_col = (244, 92, 122, 255) if likes > 0 else text_white
+    draw.text((47, 43), "♥", font=f_meta, fill=heart_col)
+    if likes > 0:
+        draw.rounded_rectangle([82, 40, 128, 64], radius=12, fill=pill_bg)
+        draw.text((92, 45), f"{likes}", font=f_small, fill=text_white)
 
-    nav_items = ["Home", "Search", "Your Library", "Liked Songs", "Starred", "Saved Playlists"]
-    ny = 64
-    for idx, label in enumerate(nav_items):
-        if idx == 0:
-            draw.rounded_rectangle([14, ny - 4, 174, ny + 22], radius=10, fill=(42, 31, 25, 255))
-            draw.text((24, ny), label, font=f_sub, fill=text_main)
-        else:
-            draw.text((24, ny), label, font=f_sub, fill=text_muted)
-        ny += 30
+    draw.ellipse([width - 74, 32, width - 34, 72], fill=pill_bg)
+    draw.text((width - 61, 43), "☼", font=f_meta, fill=text_white)
+    if active_filter != "reset":
+        fw = max(78, len(filter_label) * 8 + 20)
+        draw.rounded_rectangle([width - 84 - fw, 40, width - 82, 64], radius=12, fill=pill_bg)
+        draw.text((width - 74 - fw, 45), filter_label, font=f_small, fill=accent_bar)
 
-    draw.text((20, 266), "YOUR PLAYLISTS", font=f_pill, fill=(115, 106, 99, 255))
-    for py_idx, pname in enumerate(["Punjabi Bangers", "Bollywood Chill", "Lo-Fi Study", "Global Pop"]):
-        py = 290 + py_idx * 34
-        draw.rounded_rectangle([18, py, 42, py + 24], radius=6, fill=(48, 38, 32, 255))
-        draw.text((50, py + 4), pname, font=f_pill, fill=(184, 175, 168, 255))
-
-    draw.ellipse([18, height - 78, 26, height - 70], fill=(52, 211, 153, 255))
-    draw.text((34, height - 81), "Live in VC", font=f_pill, fill=text_muted)
-
-    # ── TOP BAR (x: 204..936, y: 18..50) ───────────────────────────────────
-    draw.rounded_rectangle([206, 18, 520, 48], radius=15, fill=panel_bg, outline=(46, 40, 36, 255), width=1)
-    draw.text((222, 26), "Search songs, artists, playlists...", font=f_pill, fill=text_muted)
-    draw.rounded_rectangle([760, 18, 936, 48], radius=15, fill=panel_bg, outline=(46, 40, 36, 255), width=1)
-    draw.text((776, 26), f"Filter: {filter_label[:14]}", font=f_pill, fill=peach)
-
-    # ── HERO NOW PLAYING (x: 206..936, y: 66..238) ─────────────────────────
-    _paste_rounded(card, thumb_img, (206, 68, 370, 232), radius=20)
+    # Center-left rounded square cover art (x: 42..226, y: 150..334)
+    _paste_rounded(card, thumb_img, (42, 150, 226, 334), radius=22)
     draw = ImageDraw.Draw(card)
-    draw.rounded_rectangle([206, 68, 370, 232], radius=20, outline=(65, 55, 48, 255), width=2)
+    draw.rounded_rectangle([42, 150, 226, 334], radius=22, outline=(255, 255, 255, 28), width=1)
 
-    draw.text((392, 74), "NOW PLAYING", font=f_pill, fill=(200, 178, 159, 255))
-    draw.text((392, 96), short_title, font=f_hero, fill=text_main)
-    draw.text((392, 134), short_artist, font=f_title, fill=(213, 195, 179, 255))
+    # Center-right Artist + Title + Transport circles (x: 252..526)
+    draw.text((252, 158), artist, font=f_artist, fill=text_muted)
+    wrapped = textwrap.wrap(title, width=18)[:2]
+    ty = 184
+    for line in wrapped:
+        draw.text((252, ty), line, font=f_title, fill=text_white)
+        ty += 31
 
-    # Action pills inside hero
-    draw.rounded_rectangle([392, 176, 484, 208], radius=16, fill=peach)
-    draw.text((414, 184), "Resume" if paused else "Playing", font=f_pill, fill=(20, 16, 14, 255))
+    # Circular Play/Pause, Prev, Next icons
+    cy = 286
+    draw.ellipse([252, cy, 300, cy + 48], fill=pill_bg)
+    draw.text((270, cy + 14), "▶" if paused else "❚❚", font=f_meta, fill=text_white)
 
-    draw.rounded_rectangle([494, 176, 564, 208], radius=16, fill=panel_bg, outline=(58, 50, 44, 255), width=1)
-    draw.text((508, 184), f"♥ {likes}", font=f_pill, fill=text_main)
+    draw.ellipse([312, cy + 6, 348, cy + 42], fill=pill_bg)
+    draw.text((322, cy + 15), "⏮", font=f_small, fill=text_white)
 
-    draw.rounded_rectangle([574, 176, 644, 208], radius=16, fill=panel_bg, outline=(58, 50, 44, 255), width=1)
-    draw.text((588, 184), f"★ {stars}", font=f_pill, fill=text_main)
+    draw.ellipse([358, cy + 6, 394, cy + 42], fill=pill_bg)
+    draw.text((368, cy + 15), "⏭", font=f_small, fill=text_white)
 
-    draw.rounded_rectangle([654, 176, 738, 208], radius=16, fill=panel_bg, outline=(58, 50, 44, 255), width=1)
-    draw.text((668, 184), f"Save {saves}", font=f_pill, fill=text_main)
+    # Bottom Footer: Real-time progress bar + timestamps
+    bar_x1, bar_x2, bar_y = 42, width - 42, 416
+    bar_w = bar_x2 - bar_x1
+    draw.rounded_rectangle([bar_x1, bar_y, bar_x2, bar_y + 6], radius=3, fill=(45, 50, 64, 255))
+    ratio = (clamped_elapsed / total_sec) if total_sec > 0 else 0.08
+    ratio = max(0.03, min(1.0, ratio))
+    fill_x = bar_x1 + int(bar_w * ratio)
+    for x in range(bar_x1, fill_x):
+        t = (x - bar_x1) / max(bar_w, 1)
+        r = int(146 + (212 - 146) * t)
+        g = int(152 + (194 - 152) * t)
+        b = int(186 + (158 - 186) * t)
+        draw.line([(x, bar_y), (x, bar_y + 6)], fill=(r, g, b, 255))
 
-    # Vinyl + equalizer on right
-    draw.ellipse([800, 74, 916, 190], fill=(22, 19, 18, 255), outline=(58, 49, 43, 255), width=4)
-    draw.ellipse([842, 116, 874, 148], fill=peach)
-    for bi, bh in enumerate([16, 28, 20, 34, 24, 30, 18, 26, 22, 32]):
-        bx = 796 + bi * 12
-        draw.rounded_rectangle([bx, 228 - bh, bx + 6, 228], radius=3, fill=peach)
-
-    # ── MADE FOR YOU ROW (y: 254..352) ─────────────────────────────────────
-    draw.text((206, 252), "Made for you", font=f_title, fill=text_main)
-    libs = [("Punjabi Hits", "Party / Bass"), ("Bollywood Chill", "Slowed"), ("Lo-Fi Study", "Lo-Fi"), ("Global Pop", "Pop"), ("8D Spatial", "8D Audio")]
-    for li, (lname, lcat) in enumerate(libs):
-        lx = 206 + li * 148
-        draw.rounded_rectangle([lx, 280, lx + 136, 354], radius=14, fill=panel_bg, outline=(46, 40, 36, 255), width=1)
-        _paste_rounded(card, thumb_img, (lx + 8, 288, lx + 44, 324), radius=8)
-        draw = ImageDraw.Draw(card)
-        draw.text((lx + 10, 330), lname[:15], font=f_pill, fill=text_main)
-        draw.text((lx + 52, 294), lcat[:10], font=f_pill, fill=text_muted)
-
-    # ── RECENTLY / UP NEXT (y: 368..466) ───────────────────────────────────
-    draw.text((206, 368), "Now in Queue & Controls", font=f_title, fill=text_main)
-    draw.rounded_rectangle([206, 396, 936, 464], radius=16, fill=panel_bg, outline=(44, 38, 34, 255), width=1)
-    draw.text((224, 412), f"Active Track: {short_title} — {short_artist}", font=f_sub, fill=text_main)
-    draw.text((224, 436), f"Audio Filter: {filter_label}   |   Volume: {vol_pct}%   |   Duration: {dur_str}", font=f_pill, fill=text_muted)
-
-    # ── BOTTOM TRANSPORT BAR (y: 478..536) ─────────────────────────────────
-    draw.rounded_rectangle([190, 478, width - 6, height - 6], radius=16, fill=(18, 16, 14, 255), outline=(44, 38, 34, 255), width=1)
-    _paste_rounded(card, thumb_img, (206, 488, 244, 526), radius=8)
-    draw = ImageDraw.Draw(card)
-    draw.text((254, 492), short_title[:18], font=f_pill, fill=text_main)
-    draw.text((254, 510), short_artist[:20], font=f_pill, fill=text_muted)
-
-    draw.text((470, 498), "<<    ||    >>" if not paused else "<<    >    >>", font=f_title, fill=peach)
-
-    # Progress & Volume bar
-    draw.rounded_rectangle([630, 504, 770, 510], radius=3, fill=(52, 46, 42, 255))
-    draw.rounded_rectangle([630, 504, 686, 510], radius=3, fill=peach)
-    draw.text((778, 499), dur_str, font=f_pill, fill=text_muted)
-    draw.text((846, 499), f"Vol {vol_pct}%", font=f_pill, fill=peach)
+    # Timestamps & bottom status
+    draw.text((42, 444), elapsed_str, font=f_meta, fill=text_muted)
+    mid_text = f"Vol {vol_pct}%   ·   ★ {stars}   ·   🔖 {saves}"
+    draw.text((196, 445), mid_text, font=f_small, fill=text_muted)
+    draw.text((width - 42 - max(36, len(total_str) * 9), 444), total_str, font=f_meta, fill=text_muted)
 
     buf = io.BytesIO()
     card.save(buf, format="PNG")
@@ -380,15 +368,6 @@ class MusicDashboardView(discord.ui.View):
         mq = cog._get_queue(guild_id)
 
         self.add_item(FilterSelect(active_filter=active_filter))
-        self.add_item(
-            discord.ui.Button(
-                label="Open Live UI",
-                emoji="🎛️",
-                style=discord.ButtonStyle.link,
-                url="https://anushka-discord-bot.vercel.app/#music",
-                row=3,
-            )
-        )
         self.pause_btn.label = "Resume" if paused else "Pause"
         self.loop_btn.style = discord.ButtonStyle.primary if mq.loop else discord.ButtonStyle.secondary
         self.autoplay_btn.style = discord.ButtonStyle.success if mq.autoplay else discord.ButtonStyle.secondary
@@ -410,10 +389,12 @@ class MusicDashboardView(discord.ui.View):
             likes=likes,
             stars=stars,
             saves=saves,
+            elapsed_sec=mq.get_elapsed(),
         )
         new_view = MusicDashboardView(self.cog, self.guild_id, track, active_filter=mq.audio_filter, paused=paused)
         file = discord.File(buf, filename="now_playing.png")
         if interaction.message:
+            mq.dashboard_message = interaction.message
             await interaction.message.edit(attachments=[file], view=new_view)
         else:
             await interaction.edit_original_response(attachments=[file], view=new_view)
@@ -423,10 +404,13 @@ class MusicDashboardView(discord.ui.View):
         vc = interaction.guild.voice_client if interaction.guild else None
         if not vc:
             return await interaction.response.send_message("Not connected to VC.", ephemeral=True)
+        mq = self.cog._get_queue(self.guild_id)
         if vc.is_playing():
             vc.pause()
+            mq.mark_paused()
         elif vc.is_paused():
             vc.resume()
+            mq.mark_resumed()
         await self._refresh_card(interaction)
 
     @discord.ui.button(label="Skip", style=discord.ButtonStyle.secondary, row=1)

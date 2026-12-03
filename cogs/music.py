@@ -11,6 +11,7 @@ import json
 import logging
 import re
 import shutil
+import time
 from typing import Optional
 
 import aiohttp
@@ -72,6 +73,31 @@ class MusicQueue:
         self.audio_filter: str = "reset"
         self.volume: float = 0.8
         self._restarting_filter: bool = False
+        self.started_at: float = 0.0
+        self.paused_at: Optional[float] = None
+        self.paused_total: float = 0.0
+        self.dashboard_message: Optional[discord.Message] = None
+        self.progress_task: Optional[asyncio.Task] = None
+
+    def start_timer(self):
+        self.started_at = time.monotonic()
+        self.paused_at = None
+        self.paused_total = 0.0
+
+    def mark_paused(self):
+        if self.paused_at is None:
+            self.paused_at = time.monotonic()
+
+    def mark_resumed(self):
+        if self.paused_at is not None:
+            self.paused_total += time.monotonic() - self.paused_at
+            self.paused_at = None
+
+    def get_elapsed(self) -> int:
+        if self.started_at <= 0:
+            return 0
+        now = self.paused_at if self.paused_at is not None else time.monotonic()
+        return max(0, int(now - self.started_at - self.paused_total))
 
 
 async def resolve_spotify_query(url: str) -> Optional[dict]:
@@ -530,8 +556,39 @@ class Music(commands.Cog):
 
         return {"ok": True, "state": await self.get_api_state(gid)}
 
+    async def _live_card_loop(self, guild_id: int, msg: discord.Message):
+        """Periodically refresh the Now Playing card in Discord so elapsed time moves forward live."""
+        try:
+            while True:
+                await asyncio.sleep(8)
+                mq = self._get_queue(guild_id)
+                guild = self.bot.get_guild(guild_id)
+                vc = guild.voice_client if guild else None
+                if not mq.current or not vc or not vc.is_connected() or mq.dashboard_message != msg:
+                    break
+                if vc.is_paused() or not vc.is_playing():
+                    continue
+                tkey = mq.current.get("webpage_url") or mq.current.get("title", "")
+                likes, stars, saves = await get_track_stats(tkey)
+                buf = await render_now_playing_card(
+                    mq.current,
+                    volume=mq.volume,
+                    active_filter=mq.audio_filter,
+                    paused=False,
+                    likes=likes,
+                    stars=stars,
+                    saves=saves,
+                    elapsed_sec=mq.get_elapsed(),
+                )
+                await msg.edit(attachments=[discord.File(buf, filename="now_playing.png")])
+        except (asyncio.CancelledError, discord.NotFound, discord.Forbidden, discord.HTTPException):
+            pass
+
     async def _send_dashboard(self, ctx: commands.Context, mq: MusicQueue, track: dict, extra_note: str = ""):
         """Render the Now Playing card and send it with the interactive MusicDashboardView."""
+        mq.start_timer()
+        if mq.progress_task and not mq.progress_task.done():
+            mq.progress_task.cancel()
         tkey = track.get("webpage_url") or track.get("title", "")
         likes, stars, saves = await get_track_stats(tkey)
         buf = await render_now_playing_card(
@@ -542,11 +599,14 @@ class Music(commands.Cog):
             likes=likes,
             stars=stars,
             saves=saves,
+            elapsed_sec=0,
         )
         file = discord.File(buf, filename="now_playing.png")
         view = MusicDashboardView(self, ctx.guild.id, track, active_filter=mq.audio_filter, paused=False)
         content = extra_note if extra_note else None
-        await ctx.send(content=content, file=file, view=view)
+        msg = await ctx.send(content=content, file=file, view=view)
+        mq.dashboard_message = msg
+        mq.progress_task = asyncio.create_task(self._live_card_loop(ctx.guild.id, msg))
 
     async def _ensure_vc(self, ctx: commands.Context) -> Optional[discord.VoiceClient]:
         """Verify voice permissions and connect/move to the caller's voice channel."""
