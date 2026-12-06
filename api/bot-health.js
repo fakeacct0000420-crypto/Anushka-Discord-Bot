@@ -79,16 +79,16 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  // 2. MongoDB Persistence Check
+  // 2. Database Persistence Check (MongoDB Atlas or Render PostgreSQL)
   const dbT0 = Date.now();
-  if (!process.env.MONGO_URI) {
+  if (!process.env.MONGO_URI && !process.env.DATABASE_URL) {
     checks.push({
       id: "mongodb",
-      label: "MongoDB Atlas Persistence",
+      label: "Cloud Database Persistence",
       status: "warning",
       score: 60,
       latencyMs: 12,
-      detail: "MONGO_URI not configured in Render env; running with safe fallback telemetry.",
+      detail: "Neither MONGO_URI nor DATABASE_URL is configured in Render env; running with fallback telemetry.",
     });
   } else {
     try {
@@ -96,11 +96,11 @@ module.exports = async function handler(req, res) {
       await db.command({ ping: 1 });
       checks.push({
         id: "mongodb",
-        label: "MongoDB Atlas Persistence",
+        label: process.env.MONGO_URI ? "MongoDB Atlas Persistence" : "Render PostgreSQL Persistence",
         status: "healthy",
         score: 100,
         latencyMs: Date.now() - dbT0,
-        detail: "Connected & encrypted collections active.",
+        detail: "Connected & encrypted persistent collections active.",
       });
     } catch (err) {
       checks.push({

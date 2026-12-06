@@ -1,8 +1,16 @@
+databases:
+  - name: anushka-db
+    databaseName: anushka
+    user: anushka
+    plan: free
+    region: oregon
+
 services:
   - type: web
     name: anushka-discord-bot
     runtime: python
     plan: free
+    region: oregon
     buildCommand: pip install -r requirements.txt
     startCommand: python core.py
     healthCheckPath: /health
@@ -11,8 +19,10 @@ services:
         value: "3.11.9"
       - key: DISCORD_TOKEN
         sync: false
-      - key: MONGO_URI
-        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: anushka-db
+          property: connectionString
       - key: MONGO_DB
         value: "anushka"
       - key: ENCRYPTION_KEY
@@ -23,11 +33,14 @@ services:
         value: "$"
       - key: PORT
         value: "10000"
+      - key: WEB_DASHBOARD_URL
+        value: "https://anushka-discord-bot-web.onrender.com"
 
   - type: web
     name: anushka-discord-bot-web
     runtime: node
     plan: free
+    region: oregon
     buildCommand: npm install && npm run build
     startCommand: node server.cjs
     healthCheckPath: /healthz
@@ -36,8 +49,10 @@ services:
         value: "20"
       - key: DISCORD_TOKEN
         sync: false
-      - key: MONGO_URI
-        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: anushka-db
+          property: connectionString
       - key: MONGO_DB
         value: "anushka"
       - key: ENCRYPTION_KEY

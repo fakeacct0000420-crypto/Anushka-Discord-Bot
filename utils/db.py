@@ -14,18 +14,32 @@ load_dotenv()
 
 log = logging.getLogger("db")
 
-MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
+MONGO_URI = os.getenv("MONGO_URI", "")
 MONGO_DB  = os.getenv("MONGO_DB",  "bot")
+DATABASE_URL = os.getenv("DATABASE_URL", "")
 
-try:
-    import pymongo
-    probe = pymongo.MongoClient(MONGO_URI, serverSelectionTimeoutMS=1200)
-    probe.admin.command("ping")
-    probe.close()
-    _client = AsyncIOMotorClient(MONGO_URI)
-    log.info("Connected to MongoDB at %s", MONGO_URI)
-except Exception as e:
-    log.warning("MongoDB not reachable (%s). Falling back to in-memory database.", e)
+_client = None
+if MONGO_URI:
+    try:
+        import pymongo
+        probe = pymongo.MongoClient(MONGO_URI, serverSelectionTimeoutMS=1200)
+        probe.admin.command("ping")
+        probe.close()
+        _client = AsyncIOMotorClient(MONGO_URI)
+        log.info("Connected to MongoDB at %s", MONGO_URI)
+    except Exception as e:
+        log.warning("MongoDB not reachable (%s).", e)
+
+if _client is None and DATABASE_URL:
+    try:
+        from utils.pg_mongo import AsyncPGClient
+        _client = AsyncPGClient(DATABASE_URL)
+        log.info("Connected to Render PostgreSQL persistent store.")
+    except Exception as e:
+        log.warning("PostgreSQL not reachable (%s).", e)
+
+if _client is None:
+    log.warning("No external DB reachable. Falling back to in-memory database.")
     from mongomock_motor import AsyncMongoMockClient
     _client = AsyncMongoMockClient()
 

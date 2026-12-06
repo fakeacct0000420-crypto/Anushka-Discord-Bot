@@ -160,8 +160,12 @@ async def help_cmd(ctx: commands.Context, *, query: str = None):
 # ── optional health check + live music API server (Render, local web UI) ─────
 async def start_health_server(bot_holder: dict):
     port_str = os.getenv("PORT", "10000")
+    web_dashboard_url = os.getenv(
+        "WEB_DASHBOARD_URL", "https://anushka-discord-bot-web.onrender.com"
+    ).rstrip("/")
     try:
         port = int(port_str)
+        import aiohttp
 
         @web.middleware
         async def cors_middleware(request, handler):
@@ -203,10 +207,36 @@ async def start_health_server(bot_holder: dict):
                 payload = {}
             return web.json_response(await cog.api_action(payload))
 
-        app.router.add_get("/", health_handler)
+        async def proxy_web_handler(request):
+            target = f"{web_dashboard_url}{request.path_qs}"
+            try:
+                body = await request.read() if request.can_read_body else None
+                fwd_headers = {
+                    k: v for k, v in request.headers.items()
+                    if k.lower() not in ("host", "content-length", "connection", "accept-encoding")
+                }
+                async with aiohttp.ClientSession() as session:
+                    async with session.request(
+                        request.method,
+                        target,
+                        headers=fwd_headers,
+                        data=body,
+                        allow_redirects=False,
+                        timeout=aiohttp.ClientTimeout(total=20),
+                    ) as resp:
+                        raw = await resp.read()
+                        out_headers = {
+                            k: v for k, v in resp.headers.items()
+                            if k.lower() not in ("content-encoding", "transfer-encoding", "content-length", "connection")
+                        }
+                        return web.Response(status=resp.status, headers=out_headers, body=raw)
+            except Exception:
+                return web.HTTPFound(web_dashboard_url)
+
         app.router.add_get("/health", health_handler)
         app.router.add_get("/api/music/state", music_state_handler)
         app.router.add_post("/api/music/action", music_action_handler)
+        app.router.add_route("*", "/{tail:.*}", proxy_web_handler)
 
         runner = web.AppRunner(app)
         await runner.setup()
@@ -221,23 +251,33 @@ async def start_health_server(bot_holder: dict):
 async def main():
     bot_holder: dict = {"bot": None}
     await start_health_server(bot_holder)
-    try:
-        bot = Codex()
-        bot.add_command(help_cmd)
-        bot_holder["bot"] = bot
-        async with bot:
-            await bot.start(TOKEN)
-    except discord.errors.PrivilegedIntentsRequired:
-        log.warning(
-            "Privileged Intents (Server Members / Message Content) are not enabled in Discord Developer Portal.\n"
-            "Falling back to default intents so bot remains online! Please enable them in Developer Portal -> Bot -> Privileged Gateway Intents."
-        )
-        safe_intents = discord.Intents.default()
-        fallback_bot = Codex(intents_override=safe_intents)
-        fallback_bot.add_command(help_cmd)
-        bot_holder["bot"] = fallback_bot
-        async with fallback_bot:
-            await fallback_bot.start(TOKEN)
+
+    # Try full privileged intents -> message_content only -> default intents
+    attempt_intents: list[tuple[str, discord.Intents]] = []
+    if os.getenv("ENABLE_PRIVILEGED_INTENTS", "false").lower() == "true":
+        attempt_intents.append(("members+message_content", intents))
+        msg_only = discord.Intents.default()
+        msg_only.voice_states = True
+        msg_only.message_content = True
+        attempt_intents.append(("message_content_only", msg_only))
+    default_only = discord.Intents.default()
+    default_only.voice_states = True
+    attempt_intents.append(("default", default_only))
+
+    for mode, intent_cfg in attempt_intents:
+        try:
+            bot = Codex(intents_override=intent_cfg)
+            bot.add_command(help_cmd)
+            bot_holder["bot"] = bot
+            async with bot:
+                log.info("Starting bot with intent mode: %s", mode)
+                await bot.start(TOKEN)
+            break
+        except discord.errors.PrivilegedIntentsRequired:
+            log.warning(
+                "Intent mode '%s' rejected by Discord Developer Portal; trying next fallback.",
+                mode,
+            )
 
 
 if __name__ == "__main__":

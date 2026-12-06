@@ -41,7 +41,7 @@ module.exports = async function handler(req, res) {
     (e) => e.severity === "critical" || e.severity === "error"
   );
 
-  if (!process.env.MONGO_URI) {
+  if (!process.env.MONGO_URI && !process.env.DATABASE_URL) {
     return res.status(200).json({
       dbConnected: false,
       guilds: 1,
