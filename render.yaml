@@ -23,3 +23,26 @@ services:
         value: "$"
       - key: PORT
         value: "10000"
+
+  - type: web
+    name: anushka-discord-bot-web
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: node server.cjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: MONGO_URI
+        sync: false
+      - key: MONGO_DB
+        value: "anushka"
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: BOT_HEALTH_URL
+        value: "https://anushka-discord-bot-zk5j.onrender.com/health"

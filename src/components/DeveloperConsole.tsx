@@ -265,7 +265,7 @@ export function DeveloperConsole({
       const r = await fetch("/api/google-auth", { method: "POST" });
       const data = await r.json();
       if (!data.configured) {
-        onToast("Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in Vercel env to enable live Google Sign-In");
+        onToast("Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in Render env to enable live Google Sign-In");
         return;
       }
       window.location.href = "/api/google-auth";

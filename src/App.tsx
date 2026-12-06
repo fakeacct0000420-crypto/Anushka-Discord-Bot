@@ -250,7 +250,7 @@ export default function App() {
       setToast(`Signed in with Google (${gEmail})`);
       window.history.replaceState({}, "", "/");
     } else if (gErr === "not_configured") {
-      setToast("Google OAuth needs GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in Vercel env");
+      setToast("Google OAuth needs GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in Render env");
       window.history.replaceState({}, "", "/");
     }
   }, []);

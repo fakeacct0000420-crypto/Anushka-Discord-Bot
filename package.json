@@ -1,11 +1,15 @@
 {
   "name": "anushka-discord-bot-dashboard",
   "version": "1.0.0",
-  "description": "Vercel dashboard + API backend for Anushka Discord Bot",
+  "description": "Render dashboard + API backend for Anushka Discord Bot",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "start": "node server.cjs",
     "preview": "vite preview"
   },
   "dependencies": {

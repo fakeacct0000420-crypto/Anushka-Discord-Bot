@@ -15,7 +15,7 @@ module.exports = async function handler(req, res) {
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const host = req.headers.host || "anushka-discord-bot.vercel.app";
+  const host = req.headers.host || "anushka-discord-bot-web.onrender.com";
   const proto = host.includes("localhost") ? "http" : "https";
   const redirectUri = `${proto}://${host}/api/google-auth`;
 
@@ -25,7 +25,7 @@ module.exports = async function handler(req, res) {
       redirectUri,
       message: clientId
         ? "Google OAuth 2.0 ready."
-        : "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel env vars to enable live Google Sign-In.",
+        : "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Render env vars to enable live Google Sign-In.",
     });
   }
 

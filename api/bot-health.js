@@ -30,7 +30,7 @@ module.exports = async function handler(req, res) {
       status: "warning",
       score: 45,
       latencyMs: 0,
-      detail: "DISCORD_TOKEN not set in Vercel env (bot runs on PC/Render). Add token to monitor live guilds here.",
+      detail: "DISCORD_TOKEN not set in Render env. Add token to monitor live guilds here.",
     });
   } else {
     const t0 = Date.now();
@@ -38,7 +38,7 @@ module.exports = async function handler(req, res) {
       const r = await fetch("https://discord.com/api/v10/users/@me/guilds", {
         headers: {
           Authorization: `Bot ${token}`,
-          "User-Agent": "DiscordBot (https://anushka-discord-bot.vercel.app, 1.0)",
+          "User-Agent": "DiscordBot (https://anushka-discord-bot-web.onrender.com, 1.0)",
         },
       });
       discordLatencyMs = Date.now() - t0;
@@ -88,7 +88,7 @@ module.exports = async function handler(req, res) {
       status: "warning",
       score: 60,
       latencyMs: 12,
-      detail: "MONGO_URI not configured in Vercel env; running with safe fallback telemetry.",
+      detail: "MONGO_URI not configured in Render env; running with safe fallback telemetry.",
     });
   } else {
     try {
@@ -143,7 +143,7 @@ module.exports = async function handler(req, res) {
     latencyMs: 6,
     detail: process.env.GOOGLE_CLIENT_ID
       ? "Google OAuth 2.0 client configured."
-      : "Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in Vercel env to enable live Google login.",
+      : "Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in Render env to enable live Google login.",
   });
 
   const events = await getEvents();
