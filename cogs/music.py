@@ -48,6 +48,8 @@ YDL_OPTS = {
     "quiet": True,
     "default_search": "ytsearch",
     "source_address": "0.0.0.0",
+    "socket_timeout": 12,
+    "extractor_args": {"youtube": {"player_client": ["android_vr", "tv_embedded", "ios"]}},
 }
 
 FFMPEG_BEFORE_BASE = (
@@ -168,12 +170,37 @@ async def resolve_spotify_playlist(url: str, limit: int = 50) -> list[dict]:
 
 
 def _ytdlp_extract_worker(search_term: str, opts: dict, is_playlist: bool = False) -> Optional[dict]:
-    """Run yt-dlp extraction in a separate process to avoid GIL contention with voice threads."""
+    """Run yt-dlp extraction in a separate process with SoundCloud fallback for datacenter IPs."""
+    info = None
     with yt_dlp.YoutubeDL(opts) as ydl:
         try:
             info = ydl.extract_info(search_term, download=False)
         except yt_dlp.utils.DownloadError:
-            return None
+            info = None
+
+    if not is_playlist:
+        if info and "entries" in info and info["entries"]:
+            info = info["entries"][0]
+        if not info or not info.get("url"):
+            fb_query = search_term
+            if fb_query.startswith("http"):
+                try:
+                    import urllib.parse
+                    import urllib.request
+                    oembed = f"https://www.youtube.com/oembed?url={urllib.parse.quote(fb_query, safe='')}&format=json"
+                    with urllib.request.urlopen(oembed, timeout=5) as r:
+                        fb_query = json.loads(r.read().decode()).get("title") or fb_query
+                except Exception:
+                    pass
+            if not fb_query.startswith("http"):
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    try:
+                        sc_info = ydl.extract_info(f"scsearch1:{fb_query}", download=False)
+                        if sc_info and "entries" in sc_info and sc_info["entries"]:
+                            info = sc_info["entries"][0]
+                    except Exception:
+                        pass
+
     if not info:
         return None
     if is_playlist:
@@ -189,11 +216,9 @@ def _ytdlp_extract_worker(search_term: str, opts: dict, is_playlist: bool = Fals
                 if e
             ]
         }
-    if "entries" in info and info["entries"]:
-        info = info["entries"][0]
     return {
         "title": info.get("title", "Unknown"),
-        "artist": info.get("artist") or info.get("uploader") or info.get("channel") or "YouTube / Spotify Audio",
+        "artist": info.get("artist") or info.get("uploader") or info.get("channel") or "YouTube / SoundCloud Audio",
         "duration": info.get("duration"),
         "url": info.get("url"),
         "webpage_url": info.get("webpage_url", ""),
@@ -213,7 +238,7 @@ class Music(commands.Cog):
     def _get_extract_pool(self) -> Optional[ProcessPoolExecutor]:
         if self._extract_pool is None:
             try:
-                self._extract_pool = ProcessPoolExecutor(max_workers=2)
+                self._extract_pool = ProcessPoolExecutor(max_workers=1)
             except Exception as exc:
                 log.warning("Could not start ProcessPoolExecutor, using default thread pool: %s", exc)
         return self._extract_pool
