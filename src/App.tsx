@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import MorphOrb from "@/components/ui/ai-thiking-orb-and-input";
+import { CardDeal, type DealCard } from "@/components/ui/card-deal";
 import { LightBeamButton } from "@/components/ui/light-beam-button";
 import { DeveloperConsole } from "@/components/DeveloperConsole";
 import {
@@ -345,6 +346,103 @@ export default function App() {
     return "Anushka powers Moderation, AntiNuke, Spotify+YouTube Music, Economy, Games, Social, Giveaways, and Utility using $ commands.";
   };
 
+  const MODULE_DEFS = [
+    { icon: Disc3, title: "Spotify + YouTube Music", desc: "Resolves Spotify links via oEmbed and streams via yt-dlp + FFmpeg + Davey E2EE." },
+    { icon: Shield, title: "Moderation", desc: "Kick, ban, unban, native timeouts, purge, and MongoDB role bindings." },
+    { icon: AlertTriangle, title: "AutoMod & Strikes", desc: "5-tier automatic escalation with AES-256-GCM encrypted reason logs." },
+    { icon: Siren, title: "AntiNuke Shield", desc: "Rolling 60s protection against mass bans, kicks, deletions, and webhooks." },
+    { icon: Coins, title: "Economy & Casino", desc: "Wallet/bank vault, daily, work, rob, leaderboard, slots, dice, and blackjack." },
+    { icon: Gamepad2, title: "Fun & Mini-Games", desc: "Interactive button RPS, 8-ball, snake, cookie, tictactoe, and safe math." },
+    { icon: Heart, title: "Social & Family", desc: "Roleplay actions plus persistent marriage & adoption trees in MongoDB." },
+    { icon: Wrench, title: "Utility & Customize", desc: "Base64, hex color inspector, custom tags, settings, and server themes." },
+    { icon: Gift, title: "Giveaways & Joins", desc: "Button-entry timed giveaways, rerolls, and auto ping-on-join channels." },
+  ];
+
+  const moduleDealCards: DealCard[] = MODULE_DEFS.map((mod) => {
+    const Icon = mod.icon;
+    return {
+      label: `${mod.title}: ${mod.desc}`,
+      content: (
+        <div className="h-full w-full rounded-[24px] border border-[#8B0D1A]/40 bg-[var(--deal-bg,#120b0c)] text-[var(--deal-ink,#F5F2ED)] [container-type:size]">
+          <div className="flex h-full flex-col justify-between p-[7cqw]">
+            <div className="inline-flex w-fit rounded-[12px] border border-white/15 bg-white/[0.06] p-[2.6cqw] text-[var(--deal-ink,#fca5a5)]">
+              <Icon className="h-[6cqw] w-[6cqw]" />
+            </div>
+            <div>
+              <h3 className="font-display mb-[2cqw] text-[5.6cqw] leading-tight font-semibold tracking-tight">
+                {mod.title}
+              </h3>
+              <p className="line-clamp-3 text-[3.8cqw] leading-[1.35] text-[var(--deal-mute,#a8a29e)]">
+                {mod.desc}
+              </p>
+            </div>
+          </div>
+        </div>
+      ),
+    };
+  });
+
+  const featuredCommands = (cmdCat === "all"
+    ? COMMANDS.slice(0, 6)
+    : COMMANDS.filter((c) => c.cat === cmdCat).slice(0, 6));
+
+  const commandDealCards: DealCard[] = featuredCommands.map((item) => {
+    const isCopied = copiedCmd === item.cmd;
+    return {
+      label: `${item.cmd} (${item.cat}): ${item.desc}`,
+      content: (
+        <div className="flex h-full w-full flex-col justify-between rounded-[22px] border border-[#8B0D1A]/40 bg-[var(--deal-bg,#120b0c)] p-[6.5cqw] text-[var(--deal-ink,#F5F2ED)] [container-type:size]">
+          <div>
+            <div className="mb-[2.2cqw] flex items-center justify-between gap-2">
+              <span className="font-mono text-[5.4cqw] font-semibold tracking-tight">
+                {item.cmd}
+              </span>
+              <span className="rounded-full border border-white/20 bg-white/[0.06] px-[2.6cqw] py-[0.7cqw] text-[2.9cqw] font-semibold tracking-wider uppercase">
+                {item.tier || item.cat}
+              </span>
+            </div>
+            <p className="line-clamp-2 text-[3.8cqw] leading-[1.35] text-[var(--deal-mute,#a8a29e)]">
+              {item.desc}
+            </p>
+          </div>
+          <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-[2.8cqw]">
+            <div className="flex flex-wrap gap-[1.4cqw]">
+              {item.args.length > 0 ? (
+                item.args.slice(0, 2).map((arg) => (
+                  <span
+                    key={arg}
+                    className="rounded-md border border-white/15 bg-white/[0.05] px-[2cqw] py-[0.6cqw] font-mono text-[3cqw]"
+                  >
+                    {arg}
+                  </span>
+                ))
+              ) : (
+                <span className="text-[3cqw] text-[var(--deal-mute,#78716c)]">no args</span>
+              )}
+            </div>
+            <LightBeamButton
+              type="button"
+              onClick={() => copyCommand(item.cmd)}
+              className="px-[3.2cqw] py-[1.2cqw] text-[3.3cqw]"
+            >
+              {isCopied ? (
+                <>
+                  <Check className="h-[3.5cqw] w-[3.5cqw] text-emerald-400" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-[3.5cqw] w-[3.5cqw]" />
+                  Copy
+                </>
+              )}
+            </LightBeamButton>
+          </div>
+        </div>
+      ),
+    };
+  });
+
   const filteredCommands = COMMANDS.filter((item) => {
     const matchCat = cmdCat === "all" || item.cat === cmdCat;
     const q = search.trim().toLowerCase();
@@ -627,48 +725,62 @@ export default function App() {
           </div>
         </section>
 
-        {/* MODULES GRID (Animated Tiles) */}
+        {/* MODULES GRID (3D Scroll-Dealt CardDeal Deck) */}
         <section id="section-modules" className="mb-16 scroll-mt-24">
-          <div className="mb-6 flex items-center gap-3">
-            <span className="heist-eyebrow px-3 py-1 font-medium">Architecture</span>
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED]">
-              Everything your server needs
-            </h2>
-          </div>
+          <div className="relative left-1/2 w-screen -translate-x-1/2">
+            <CardDeal
+              cards={moduleDealCards}
+              columns={3}
+              aspect={0.62}
+              radius={24}
+              length={2.9}
+              tint="#dc2626"
+              tintInk="#F5F2ED"
+              shade="#0B0B0B"
+              curl={100}
+              headroom={0.19}
+              footroom={0.09}
+            >
+              <div className="absolute inset-0 bg-[#0B0B0B]" />
+              <div
+                className="pointer-events-none absolute inset-x-[-20%] bottom-0 h-[105svh]"
+                style={{
+                  opacity: "calc(0.08 + var(--form) * 0.92)",
+                  translate: "0 calc((1 - var(--form)) * 18svh)",
+                }}
+              >
+                <div className="absolute inset-0 bg-[radial-gradient(55%_62%_at_50%_100%,rgba(254,202,202,0.55)_0%,rgba(220,38,38,0.5)_22%,rgba(139,13,26,0.68)_46%,rgba(55,6,12,0.85)_72%,transparent_96%)]" />
+              </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {[
-              { icon: Disc3, title: "Spotify + YouTube Music", desc: "Resolves Spotify links via oEmbed and streams via yt-dlp + FFmpeg + Davey E2EE." },
-              { icon: Shield, title: "Moderation", desc: "Kick, ban, unban, native timeouts, purge, and MongoDB role bindings." },
-              { icon: AlertTriangle, title: "AutoMod & Strikes", desc: "5-tier automatic escalation with AES-256-GCM encrypted reason logs." },
-              { icon: Siren, title: "AntiNuke Shield", desc: "Rolling 60s protection against mass bans, kicks, deletions, and webhooks." },
-              { icon: Coins, title: "Economy & Casino", desc: "Wallet/bank vault, daily, work, rob, leaderboard, slots, dice, and blackjack." },
-              { icon: Gamepad2, title: "Fun & Mini-Games", desc: "Interactive button RPS, 8-ball, snake, cookie, tictactoe, and safe math." },
-              { icon: Heart, title: "Social & Family", desc: "Roleplay actions plus persistent marriage & adoption trees in MongoDB." },
-              { icon: Wrench, title: "Utility & Customize", desc: "Base64, hex color inspector, custom tags, settings, and server themes." },
-              { icon: Gift, title: "Giveaways & Joins", desc: "Button-entry timed giveaways, rerolls, and auto ping-on-join channels." },
-            ].map((mod, idx) => {
-              const Icon = mod.icon;
-              return (
-                <motion.div
-                  key={mod.title}
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.35, delay: (idx % 3) * 0.06 }}
-                  whileHover={{ y: -4 }}
-                  className="heist-card rounded-[24px] p-6"
-                >
-                  <div className="mb-4 inline-flex rounded-[14px] border border-[#8B0D1A]/50 bg-[#8B0D1A]/20 p-2.5 text-red-300">
-                    <Icon className="h-5 w-5" />
+              <div className="pointer-events-none relative z-10 mx-auto max-w-[1100px] px-6 pt-8">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <span className="heist-eyebrow px-3 py-1 font-medium">Architecture</span>
+                    <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED]">
+                      Everything your server needs
+                    </h2>
                   </div>
-                  <h3 className="font-display mb-1.5 text-base font-semibold text-[#F5F2ED]">
-                    {mod.title}
-                  </h3>
-                  <p className="text-xs leading-relaxed text-stone-400">{mod.desc}</p>
-                </motion.div>
-              );
-            })}
+                  <span className="text-xs text-stone-400">
+                    Scroll to deal modules · Move cursor to light grid
+                  </span>
+                </div>
+              </div>
+
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 pb-[4svh] text-center">
+                <div
+                  style={{
+                    opacity: "clamp(0, 1 - (var(--p) - 0.01) * 11, 1)",
+                    translate: "0 calc(clamp(0, var(--p) - 0.01, 0.1) * -60svh)",
+                    filter: "blur(calc(clamp(0, var(--p) - 0.01, 0.1) * 60px))",
+                  }}
+                >
+                  <p className="font-display text-[clamp(2rem,5vw,3.75rem)] leading-[1.04] font-semibold tracking-tight text-[#F5F2ED]">
+                    Nine Core Modules.
+                    <span className="mt-1 block text-red-400/80">Scroll to Deal Them.</span>
+                  </p>
+                </div>
+              </div>
+            </CardDeal>
           </div>
         </section>
 
@@ -716,16 +828,73 @@ export default function App() {
           </div>
         </section>
 
-        {/* 16-CATEGORY $ COMMANDS BROWSER */}
+        {/* 16-CATEGORY $ COMMANDS BROWSER (CardDeal Spotlight + Interactive Animated Grid) */}
         <section id="section-commands" className="mb-16 scroll-mt-24">
+          <div className="relative left-1/2 mb-10 w-screen -translate-x-1/2">
+            <CardDeal
+              key={cmdCat}
+              cards={commandDealCards}
+              columns={3}
+              aspect={0.62}
+              radius={22}
+              length={2.3}
+              tint="#dc2626"
+              tintInk="#F5F2ED"
+              shade="#0B0B0B"
+              curl={95}
+              headroom={0.21}
+              footroom={0.1}
+            >
+              <div className="absolute inset-0 bg-[#0B0B0B]" />
+              <div
+                className="pointer-events-none absolute inset-x-[-20%] bottom-0 h-[105svh]"
+                style={{
+                  opacity: "calc(0.08 + var(--form) * 0.92)",
+                  translate: "0 calc((1 - var(--form)) * 18svh)",
+                }}
+              >
+                <div className="absolute inset-0 bg-[radial-gradient(55%_62%_at_50%_100%,rgba(254,202,202,0.5)_0%,rgba(220,38,38,0.45)_24%,rgba(139,13,26,0.65)_48%,rgba(55,6,12,0.85)_74%,transparent_96%)]" />
+              </div>
+
+              <div className="pointer-events-none relative z-10 mx-auto max-w-[1100px] px-6 pt-8">
+                <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
+                  485 Commands · 16 Categories · $ Prefix
+                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-3xl font-semibold tracking-tight text-[#F5F2ED]">
+                    Commands
+                  </h2>
+                  <span className="text-xs text-stone-400">
+                    Scroll to deal flagship commands · Filter all 485 below
+                  </span>
+                </div>
+              </div>
+
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 pb-[4svh] text-center">
+                <div
+                  style={{
+                    opacity: "clamp(0, 1 - (var(--p) - 0.01) * 11, 1)",
+                    translate: "0 calc(clamp(0, var(--p) - 0.01, 0.1) * -60svh)",
+                    filter: "blur(calc(clamp(0, var(--p) - 0.01, 0.1) * 60px))",
+                  }}
+                >
+                  <p className="font-display text-[clamp(2rem,5vw,3.5rem)] leading-[1.04] font-semibold tracking-tight text-[#F5F2ED]">
+                    485 Commands, Ready.
+                    <span className="mt-1 block text-red-400/80">Scroll to Deal Deck.</span>
+                  </p>
+                </div>
+              </div>
+            </CardDeal>
+          </div>
+
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
-                485 Commands · 16 Categories · $ Prefix
+                Live Command Explorer · Click Any Card to Copy
               </span>
-              <h2 className="font-display text-3xl font-semibold tracking-tight text-[#F5F2ED]">
-                Commands
-              </h2>
+              <h3 className="font-display text-xl font-semibold tracking-tight text-[#F5F2ED]">
+                All {CATEGORIES.find((c) => c.id === cmdCat)?.label ?? "Commands"}
+              </h3>
             </div>
 
             <div className="relative w-full sm:w-80">
@@ -759,17 +928,39 @@ export default function App() {
             ))}
           </div>
 
-          {/* 3-Column Animated Command Cards with LightBeam Copy Buttons */}
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredCommands.map((item) => {
+          {/* 3-Column 3D-Curl Animated Command Cards with LightBeam Copy Buttons */}
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 [perspective:1100px]">
+            {filteredCommands.map((item, idx) => {
               const isCopied = copiedCmd === item.cmd;
+              const fromLeft = idx % 3 === 0;
               return (
                 <motion.div
                   key={item.cmd}
                   layout
-                  whileHover={{ y: -3 }}
-                  transition={{ duration: 0.2 }}
-                  className="heist-card flex flex-col justify-between rounded-[22px] p-5"
+                  initial={{
+                    opacity: 0,
+                    y: 44,
+                    rotateX: 18,
+                    rotateY: fromLeft ? -22 : 22,
+                    rotateZ: fromLeft ? -6 : 6,
+                    scale: 0.94,
+                  }}
+                  whileInView={{
+                    opacity: 1,
+                    y: 0,
+                    rotateX: 0,
+                    rotateY: 0,
+                    rotateZ: 0,
+                    scale: 1,
+                  }}
+                  viewport={{ once: true, amount: 0.12 }}
+                  whileHover={{ y: -4, rotateX: 2 }}
+                  transition={{
+                    duration: 0.45,
+                    delay: (idx % 6) * 0.04,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="heist-card flex flex-col justify-between rounded-[22px] p-5 [transform-style:preserve-3d]"
                 >
                   <div>
                     <div className="mb-2 flex items-center justify-between gap-2">
