@@ -31,6 +31,22 @@ class Economy(commands.Cog):
             timestamp=datetime.now(timezone.utc),
         )
 
+    @staticmethod
+    async def _defer_if_slash(ctx: commands.Context):
+        """Acknowledge slash invocations immediately so DB roundtrips never hit Discord's 3s window."""
+        if ctx.interaction and not ctx.interaction.response.is_done():
+            await ctx.defer()
+
+    @staticmethod
+    def _parse_amount(raw: str, available: int) -> Optional[int]:
+        """Parse either 'all' or a positive integer amount safely."""
+        if raw.strip().lower() == "all":
+            return available
+        try:
+            return int(raw)
+        except ValueError:
+            return None
+
     async def _get_account(self, user_id: int) -> dict:
         doc = await economy_col.find_one({"user_id": user_id})
         if not doc:
@@ -59,6 +75,7 @@ class Economy(commands.Cog):
     @commands.hybrid_command(name="balance", aliases=["bal"])
     async def balance(self, ctx: commands.Context, member: Optional[discord.Member] = None):
         """Check your or another member's wallet and bank balance."""
+        await self._defer_if_slash(ctx)
         target = member or ctx.author
         acc = await self._get_account(target.id)
         embed = self._embed(discord.Color.blurple(), f"💳 {target.display_name}'s Balance")
@@ -79,6 +96,7 @@ class Economy(commands.Cog):
     @commands.hybrid_command(name="daily")
     async def daily(self, ctx: commands.Context):
         """Claim your daily cash reward ($1,000)."""
+        await self._defer_if_slash(ctx)
         acc = await self._get_account(ctx.author.id)
         now = datetime.now(timezone.utc)
         last = acc.get("last_daily")
@@ -112,6 +130,7 @@ class Economy(commands.Cog):
     @commands.cooldown(1, 30, commands.BucketType.user)
     async def beg(self, ctx: commands.Context):
         """Beg for spare change."""
+        await self._defer_if_slash(ctx)
         if random.random() < 0.2:
             return await ctx.send(
                 embed=self._embed(
@@ -134,6 +153,7 @@ class Economy(commands.Cog):
     @commands.cooldown(1, 300, commands.BucketType.user)
     async def work(self, ctx: commands.Context):
         """Work a shift to earn cash."""
+        await self._defer_if_slash(ctx)
         jobs = [
             "patched a Discord webhook",
             "moderated a chaotic VC",
@@ -153,14 +173,15 @@ class Economy(commands.Cog):
     @commands.hybrid_command(name="deposit", aliases=["dep"])
     async def deposit(self, ctx: commands.Context, amount: str):
         """Deposit cash from your wallet into your bank (number or 'all')."""
+        await self._defer_if_slash(ctx)
         acc = await self._get_account(ctx.author.id)
         space = max(0, acc.get("bank_limit", 5000) - acc["bank"])
         if space == 0:
             return await ctx.send(
                 embed=self._embed(discord.Color.red(), "🏦 Bank Full", "Your bank vault is at capacity.")
             )
-        val = acc["wallet"] if amount.lower() == "all" else int(amount)
-        if val <= 0 or val > acc["wallet"]:
+        val = self._parse_amount(amount, acc["wallet"])
+        if val is None or val <= 0 or val > acc["wallet"]:
             return await ctx.send(
                 embed=self._embed(discord.Color.red(), "❌ Invalid Amount", "Insufficient wallet funds.")
             )
@@ -176,9 +197,10 @@ class Economy(commands.Cog):
     @commands.hybrid_command(name="withdraw", aliases=["wd"])
     async def withdraw(self, ctx: commands.Context, amount: str):
         """Withdraw cash from your bank into your wallet (number or 'all')."""
+        await self._defer_if_slash(ctx)
         acc = await self._get_account(ctx.author.id)
-        val = acc["bank"] if amount.lower() == "all" else int(amount)
-        if val <= 0 or val > acc["bank"]:
+        val = self._parse_amount(amount, acc["bank"])
+        if val is None or val <= 0 or val > acc["bank"]:
             return await ctx.send(
                 embed=self._embed(discord.Color.red(), "❌ Invalid Amount", "Insufficient bank balance.")
             )
@@ -193,6 +215,7 @@ class Economy(commands.Cog):
     @commands.hybrid_command(name="pay", aliases=["give"])
     async def pay(self, ctx: commands.Context, member: discord.Member, amount: int):
         """Send cash from your wallet to another user."""
+        await self._defer_if_slash(ctx)
         if member.bot or member.id == ctx.author.id:
             return await ctx.send("Choose another member to pay.")
         if amount <= 0:
@@ -216,6 +239,7 @@ class Economy(commands.Cog):
     @commands.cooldown(1, 120, commands.BucketType.user)
     async def rob(self, ctx: commands.Context, member: discord.Member):
         """Attempt to rob cash from another member's wallet."""
+        await self._defer_if_slash(ctx)
         if member.bot or member.id == ctx.author.id:
             return await ctx.send("You can't rob that target.")
         target_acc = await self._get_account(member.id)
@@ -248,6 +272,7 @@ class Economy(commands.Cog):
     @commands.hybrid_command(name="leaderboard", aliases=["lb"])
     async def leaderboard(self, ctx: commands.Context):
         """View the top 10 richest users."""
+        await self._defer_if_slash(ctx)
         docs = await economy_col.find({}).to_list(length=100)
         docs.sort(key=lambda d: d.get("wallet", 0) + d.get("bank", 0), reverse=True)
         lines = []
@@ -267,6 +292,7 @@ class Economy(commands.Cog):
     @commands.hybrid_command(name="slots")
     async def slots(self, ctx: commands.Context, bet: int):
         """Spin the slot machine."""
+        await self._defer_if_slash(ctx)
         if bet <= 0:
             return await ctx.send("Bet must be positive.")
         acc = await self._get_account(ctx.author.id)
@@ -296,6 +322,7 @@ class Economy(commands.Cog):
     @commands.hybrid_command(name="dice")
     async def dice(self, ctx: commands.Context, bet: int):
         """Roll dice against the house."""
+        await self._defer_if_slash(ctx)
         if bet <= 0:
             return await ctx.send("Bet must be positive.")
         acc = await self._get_account(ctx.author.id)
@@ -319,6 +346,7 @@ class Economy(commands.Cog):
     @commands.hybrid_command(name="ecocoinflip", aliases=["cf"])
     async def eco_coinflip(self, ctx: commands.Context, side: str, bet: int):
         """Bet on a coinflip (heads/tails)."""
+        await self._defer_if_slash(ctx)
         choice = side.lower()
         if choice not in ("heads", "tails", "h", "t"):
             return await ctx.send("Choose `heads` or `tails`.")
@@ -344,6 +372,7 @@ class Economy(commands.Cog):
     @commands.hybrid_command(name="blackjack", aliases=["bj"])
     async def blackjack(self, ctx: commands.Context, bet: int):
         """Quick-hand Blackjack against the dealer."""
+        await self._defer_if_slash(ctx)
         if bet <= 0:
             return await ctx.send("Bet must be positive.")
         acc = await self._get_account(ctx.author.id)

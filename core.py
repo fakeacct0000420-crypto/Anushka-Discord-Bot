@@ -94,8 +94,16 @@ class Codex(commands.Bot):
         if isinstance(error, commands.BotMissingPermissions):
             perms = ", ".join(error.missing_permissions)
             return await ctx.send(f"❌ I'm missing permissions: `{perms}`")
-        # Unhandled – log it
+        # Unhandled – log it and answer the interaction/channel so Discord doesn't time out
         log.exception("Unhandled command error in %s: %s", ctx.command, error)
+        try:
+            msg = "⚠️ Something went wrong running that command. Please try again in a moment."
+            if ctx.interaction and ctx.interaction.response.is_done():
+                await ctx.interaction.followup.send(msg, ephemeral=True)
+            else:
+                await ctx.send(msg)
+        except Exception:
+            pass
 
 
 # ── custom help command ────────────────────────────────────────────────────────

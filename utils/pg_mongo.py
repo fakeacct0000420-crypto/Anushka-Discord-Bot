@@ -189,16 +189,18 @@ class AsyncPGCollection:
         self._name = name
 
     def _sync_load_all(self) -> list[dict]:
-        with self._client._lock:
-            conn = self._client._ensure_conn()
+        def _op(conn):
             with conn.cursor() as cur:
                 cur.execute("SELECT data FROM anushka_docs WHERE col = %s", (self._name,))
                 return [_restore_types(row[0]) for row in cur.fetchall()]
 
+        return self._client._run_with_reconnect(_op)
+
     def _sync_upsert(self, doc: dict):
         doc_id = str(doc["_id"])
-        with self._client._lock:
-            conn = self._client._ensure_conn()
+        payload = json.dumps(doc, default=_json_default)
+
+        def _op(conn):
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -207,20 +209,24 @@ class AsyncPGCollection:
                     ON CONFLICT (col, doc_id)
                     DO UPDATE SET data = EXCLUDED.data
                     """,
-                    (self._name, doc_id, json.dumps(doc, default=_json_default)),
+                    (self._name, doc_id, payload),
                 )
+
+        self._client._run_with_reconnect(_op)
 
     def _sync_delete_ids(self, doc_ids: list[str]) -> int:
         if not doc_ids:
             return 0
-        with self._client._lock:
-            conn = self._client._ensure_conn()
+
+        def _op(conn):
             with conn.cursor() as cur:
                 cur.execute(
                     "DELETE FROM anushka_docs WHERE col = %s AND doc_id = ANY(%s)",
                     (self._name, doc_ids),
                 )
                 return cur.rowcount
+
+        return self._client._run_with_reconnect(_op)
 
     async def _all_docs(self) -> list[dict]:
         return await asyncio.to_thread(self._sync_load_all)
@@ -318,6 +324,22 @@ class AsyncPGClient:
         if self._conn is None or self._conn.closed:
             self._conn = psycopg.connect(self._dsn, autocommit=True)
         return self._conn
+
+    def _run_with_reconnect(self, op):
+        """Run a DB callback under the client lock, reconnecting once if the socket dropped."""
+        with self._lock:
+            for attempt in range(2):
+                try:
+                    return op(self._ensure_conn())
+                except (psycopg.OperationalError, psycopg.InterfaceError):
+                    if attempt == 1:
+                        raise
+                    try:
+                        if self._conn is not None:
+                            self._conn.close()
+                    except Exception:
+                        pass
+                    self._conn = None
 
     def _ensure_schema(self):
         with self._lock:
