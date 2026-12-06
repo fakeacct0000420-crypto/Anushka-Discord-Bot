@@ -9,6 +9,7 @@ Usage:
 """
 import os
 import asyncio
+from datetime import datetime, timezone
 import logging
 from pathlib import Path
 
@@ -16,6 +17,8 @@ import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 from aiohttp import web
+
+from utils.db import servers_col
 
 # ── environment ────────────────────────────────────────────────────────────────
 load_dotenv()
@@ -73,15 +76,85 @@ class Codex(commands.Bot):
         except Exception as exc:
             log.error("Failed to sync slash commands: %s", exc)
 
-    async def on_ready(self):
-        log.info("Logged in as %s (%s)", self.user, self.user.id)
+    async def _update_presence(self):
         await self.change_presence(
             activity=discord.Activity(
                 type=discord.ActivityType.watching,
-                name=f"{PREFIX}help | {len(self.guilds)} servers"
+                name=f"{PREFIX}help | {len(self.guilds)} servers",
             )
         )
+
+    async def _sync_guild(self, guild: discord.Guild, active: bool = True):
+        now = datetime.now(timezone.utc)
+        await servers_col.update_one(
+            {"guild_id": guild.id},
+            {
+                "$set": {
+                    "guild_id": guild.id,
+                    "name": guild.name,
+                    "member_count": guild.member_count or len(guild.members) or 0,
+                    "active": active,
+                    "updated_at": now,
+                },
+                "$setOnInsert": {"created_at": now},
+            },
+            upsert=True,
+        )
+
+    async def _sync_all_guilds(self):
+        active_ids = set()
+        for guild in self.guilds:
+            active_ids.add(guild.id)
+            try:
+                await self._sync_guild(guild, active=True)
+            except Exception as exc:
+                log.warning("Failed to sync guild %s: %s", guild.id, exc)
+        try:
+            docs = await servers_col.find({"active": {"$ne": False}}).to_list(length=500)
+            now = datetime.now(timezone.utc)
+            for doc in docs:
+                gid = doc.get("guild_id")
+                if gid not in active_ids:
+                    await servers_col.update_one(
+                        {"guild_id": gid},
+                        {"$set": {"active": False, "updated_at": now}},
+                    )
+        except Exception as exc:
+            log.warning("Failed to reconcile removed guilds: %s", exc)
+
+    async def on_ready(self):
+        log.info("Logged in as %s (%s)", self.user, self.user.id)
+        await self._sync_all_guilds()
+        await self._update_presence()
         log.info("Ready.  Serving %d guild(s).", len(self.guilds))
+
+    async def on_guild_join(self, guild: discord.Guild):
+        log.info("Joined guild: %s (%s) — total: %d", guild.name, guild.id, len(self.guilds))
+        try:
+            await self._sync_guild(guild, active=True)
+        except Exception as exc:
+            log.warning("Failed to sync joined guild %s: %s", guild.id, exc)
+        await self._update_presence()
+
+    async def on_guild_remove(self, guild: discord.Guild):
+        log.info("Removed from guild: %s (%s) — total: %d", guild.name, guild.id, len(self.guilds))
+        try:
+            await self._sync_guild(guild, active=False)
+        except Exception as exc:
+            log.warning("Failed to mark removed guild %s: %s", guild.id, exc)
+        await self._update_presence()
+
+    async def on_member_join(self, member: discord.Member):
+        try:
+            await self._sync_guild(member.guild, active=True)
+        except Exception as exc:
+            log.warning("Failed member-join sync for guild %s: %s", member.guild.id, exc)
+
+    async def on_member_remove(self, member: discord.Member):
+        try:
+            await self._sync_guild(member.guild, active=True)
+        except Exception as exc:
+            log.warning("Failed member-remove sync for guild %s: %s", member.guild.id, exc)
 
     async def on_command_error(self, ctx: commands.Context, error: Exception):
         """Global fallback error handler."""

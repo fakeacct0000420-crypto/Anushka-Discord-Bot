@@ -36,6 +36,7 @@ import {
 interface BotStats {
   dbConnected: boolean;
   guilds: number;
+  totalMembers?: number;
   totalWarnings: number;
   totalStrikes: number;
   usersStrucked: number;
@@ -120,7 +121,9 @@ function AnimatedNumber({ value }: { value: number }) {
     const step = (now: number) => {
       const p = Math.min(1, (now - t0) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
-      setDisplay(Math.round(start + (end - start) * eased));
+      const next = Math.round(start + (end - start) * eased);
+      prevRef.current = next;
+      setDisplay(next);
       if (p < 1) raf = requestAnimationFrame(step);
       else prevRef.current = end;
     };
@@ -280,8 +283,18 @@ export default function App() {
 
   useEffect(() => {
     void fetchStats(false);
-    const id = window.setInterval(() => void fetchStats(false), 15000);
-    return () => window.clearInterval(id);
+    const id = window.setInterval(() => void fetchStats(false), 4000);
+    const onVisible = () => {
+      if (!document.hidden) void fetchStats(false);
+    };
+    const onFocus = () => void fetchStats(false);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocus);
+    };
   }, [fetchStats]);
 
   const showToast = (msg: string) => {
@@ -550,6 +563,11 @@ export default function App() {
                     <AnimatedNumber value={tile.num} />
                     {tile.suffix}
                   </div>
+                  {tile.label === "Servers Joined (Live)" && (stats.totalMembers ?? 0) > 0 && (
+                    <div className="mt-1 text-[11px] text-stone-400 tabular-nums">
+                      {(stats.totalMembers ?? 0).toLocaleString()} members tracked
+                    </div>
+                  )}
                 </motion.div>
               );
             })}
