@@ -42,7 +42,7 @@ class Utility(commands.Cog):
         )
         embed.add_field(name="Servers", value=str(len(self.bot.guilds)), inline=True)
         embed.add_field(name="Commands", value=str(len(self.bot.commands)), inline=True)
-        embed.add_field(name="Dashboard", value="[anushka-discord-bot.vercel.app](https://anushka-discord-bot.vercel.app)", inline=False)
+        embed.add_field(name="Dashboard", value="[anushka-discord-bot-web.onrender.com](https://anushka-discord-bot-web.onrender.com)", inline=False)
         await ctx.send(embed=embed)
 
     @commands.hybrid_command(name="invite")
