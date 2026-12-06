@@ -7,12 +7,15 @@ by resolving Spotify metadata and streaming via yt-dlp + FFmpeg.
 """
 import asyncio
 from concurrent.futures import ProcessPoolExecutor
+import difflib
 import json
 import logging
 import re
 import shutil
 import time
 from typing import Optional
+import urllib.parse
+import urllib.request
 
 import aiohttp
 import discord
@@ -46,10 +49,11 @@ YDL_OPTS = {
     "format": "bestaudio/best",
     "noplaylist": True,
     "quiet": True,
+    "no_warnings": True,
     "default_search": "ytsearch",
     "source_address": "0.0.0.0",
     "socket_timeout": 12,
-    "extractor_args": {"youtube": {"player_client": ["android_vr", "tv_embedded", "ios"]}},
+    "extractor_args": {"youtube": {"player_client": ["android_vr", "ios", "tv", "web_safari"]}},
 }
 
 FFMPEG_BEFORE_BASE = (
@@ -169,37 +173,169 @@ async def resolve_spotify_playlist(url: str, limit: int = 50) -> list[dict]:
     return tracks
 
 
+def _norm_tokens(text: str) -> list[str]:
+    return [t for t in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(t) >= 2]
+
+
+def _clean_search_text(q: str, strip_all_brackets: bool = False) -> str:
+    if strip_all_brackets:
+        q = re.sub(r"[\[\(][^\]\)]*[\]\)]", " ", q)
+    else:
+        q = re.sub(
+            r"[\[\(][^\]\)]*?(?:official|video|audio|lyric|lyrics|hd|4k|mv|status|visualizer|full song)[^\]\)]*?[\]\)]",
+            " ",
+            q,
+            flags=re.I,
+        )
+    q = re.sub(r"[~|•]+", " ", q)
+    return re.sub(r"\s+", " ", q).strip()
+
+
+def _clean_youtube_watch_url(url: str) -> str:
+    """Strip radio/mix query params so single-track URLs resolve as a single video."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        host = parsed.netloc.lower()
+        if "youtube.com" in host or "youtu.be" in host:
+            if "youtu.be" in host:
+                vid = parsed.path.strip("/").split("/")[0]
+            else:
+                vid = (urllib.parse.parse_qs(parsed.query).get("v") or [None])[0]
+            if vid:
+                return f"https://www.youtube.com/watch?v={vid}"
+    except Exception:
+        pass
+    return url
+
+
+def _resolve_canonical_meta(query: str) -> tuple[str, str, str]:
+    """Resolve canonical song title, artist, and thumbnail for YouTube URLs or fuzzy search queries."""
+    q = query.strip()
+    if q.startswith("http"):
+        clean_u = _clean_youtube_watch_url(q)
+        try:
+            oe = f"https://www.youtube.com/oembed?url={urllib.parse.quote(clean_u, safe='')}&format=json"
+            with urllib.request.urlopen(oe, timeout=5) as r:
+                d = json.loads(r.read().decode())
+                return d.get("title") or "", d.get("author_name") or "", d.get("thumbnail_url") or ""
+        except Exception:
+            return "", "", ""
+
+    # Use YouTube flat search first (fuzzy/phonetic spelling safe, avoids video stream bot-check)
+    try:
+        flat_opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "ignoreerrors": True, "socket_timeout": 6}
+        with yt_dlp.YoutubeDL(flat_opts) as ydl:
+            res = ydl.extract_info(f"ytsearch3:{q}", download=False)
+            entries = [e for e in (res.get("entries") or []) if e and e.get("title")]
+            if entries:
+                return entries[0]["title"], entries[0].get("channel") or entries[0].get("uploader") or "", ""
+    except Exception:
+        pass
+
+    # Fallback to Apple iTunes Search API for typo/canonical artist+title resolution
+    try:
+        api = f"https://itunes.apple.com/search?term={urllib.parse.quote(q)}&media=music&limit=3"
+        with urllib.request.urlopen(api, timeout=5) as r:
+            items = json.loads(r.read().decode()).get("results") or []
+            if items:
+                return items[0].get("trackName") or q, items[0].get("artistName") or "", ""
+    except Exception:
+        pass
+    return q, "", ""
+
+
+def _score_audio_candidate(entry: dict, target_title: str, target_artist: str = "") -> float:
+    """Rank playable SoundCloud candidates against resolved title, artist, modifiers, and duration."""
+    etitle = (entry.get("title") or "").lower()
+    eartist = (entry.get("artist") or entry.get("uploader") or "").lower()
+    hay_tokens = _norm_tokens(f"{etitle} {eartist}")
+    target_tokens = _norm_tokens(f"{target_title} {target_artist}")
+    if not target_tokens or not hay_tokens:
+        return 0.0
+
+    score = 0.0
+    for tok in set(target_tokens):
+        best = max((difflib.SequenceMatcher(None, tok, h).ratio() for h in hay_tokens), default=0.0)
+        if best >= 0.8:
+            score += 2.0 * best
+
+    clean_target = _clean_search_text(target_title).lower()
+    score += 3.0 * difflib.SequenceMatcher(None, clean_target, etitle).ratio()
+
+    for mod in ("slowed", "reverb", "lofi", "sped", "remix"):
+        in_target = mod in target_title.lower()
+        in_cand = mod in etitle
+        if in_target and in_cand:
+            score += 1.5
+        elif not in_target and mod == "remix" and in_cand:
+            score -= 0.8
+    if "instrumental" in etitle and "instrumental" not in target_title.lower():
+        score -= 0.7
+
+    dur = entry.get("duration") or 0
+    if 45 <= dur <= 480:
+        score += 1.0
+    elif 0 < dur < 35:
+        score -= 2.0
+    return score
+
+
 def _ytdlp_extract_worker(search_term: str, opts: dict, is_playlist: bool = False) -> Optional[dict]:
-    """Run yt-dlp extraction in a separate process with SoundCloud fallback for datacenter IPs."""
+    """Run yt-dlp extraction in a separate process with canonical + non-DRM SoundCloud fallback."""
+    extract_target = _clean_youtube_watch_url(search_term) if (not is_playlist and search_term.startswith("http")) else search_term
     info = None
     with yt_dlp.YoutubeDL(opts) as ydl:
         try:
-            info = ydl.extract_info(search_term, download=False)
+            info = ydl.extract_info(extract_target, download=False)
         except yt_dlp.utils.DownloadError:
             info = None
 
+    fb_thumb = ""
     if not is_playlist:
         if info and "entries" in info and info["entries"]:
             info = info["entries"][0]
         if not info or not info.get("url"):
-            fb_query = search_term
-            if fb_query.startswith("http"):
-                try:
-                    import urllib.parse
-                    import urllib.request
-                    oembed = f"https://www.youtube.com/oembed?url={urllib.parse.quote(fb_query, safe='')}&format=json"
-                    with urllib.request.urlopen(oembed, timeout=5) as r:
-                        fb_query = json.loads(r.read().decode()).get("title") or fb_query
-                except Exception:
-                    pass
-            if not fb_query.startswith("http"):
-                with yt_dlp.YoutubeDL(opts) as ydl:
+            ctitle, cartist, fb_thumb = _resolve_canonical_meta(search_term)
+            target_label = ctitle or ("" if search_term.startswith("http") else search_term)
+
+            queries: list[str] = []
+            if ctitle:
+                if cartist and cartist.lower() not in ctitle.lower():
+                    queries.append(_clean_search_text(f"{ctitle} {cartist}"))
+                queries.append(_clean_search_text(ctitle))
+                stripped = _clean_search_text(ctitle, strip_all_brackets=True)
+                if stripped:
+                    queries.append(f"{stripped} {cartist}".strip() if (cartist and cartist.lower() not in stripped.lower()) else stripped)
+            if not search_term.startswith("http"):
+                queries.append(_clean_search_text(search_term))
+
+            sc_opts = {
+                "format": "bestaudio/best",
+                "quiet": True,
+                "no_warnings": True,
+                "ignoreerrors": True,
+                "socket_timeout": 10,
+            }
+            candidates: list[dict] = []
+            seen_ids: set[str] = set()
+            with yt_dlp.YoutubeDL(sc_opts) as sc_ydl:
+                for q in dict.fromkeys(q for q in queries if q):
                     try:
-                        sc_info = ydl.extract_info(f"scsearch1:{fb_query}", download=False)
-                        if sc_info and "entries" in sc_info and sc_info["entries"]:
-                            info = sc_info["entries"][0]
+                        sc_res = sc_ydl.extract_info(f"scsearch6:{q}", download=False)
                     except Exception:
-                        pass
+                        continue
+                    for entry in (sc_res.get("entries") or []):
+                        if not entry or not entry.get("url"):
+                            continue
+                        eid = str(entry.get("id") or entry.get("url"))
+                        if eid not in seen_ids:
+                            seen_ids.add(eid)
+                            candidates.append(entry)
+                    if candidates and max(_score_audio_candidate(c, target_label, cartist) for c in candidates) >= 6.0:
+                        break
+
+            if candidates:
+                info = max(candidates, key=lambda c: _score_audio_candidate(c, target_label, cartist))
 
     if not info:
         return None
@@ -222,7 +358,7 @@ def _ytdlp_extract_worker(search_term: str, opts: dict, is_playlist: bool = Fals
         "duration": info.get("duration"),
         "url": info.get("url"),
         "webpage_url": info.get("webpage_url", ""),
-        "thumbnail": info.get("thumbnail"),
+        "thumbnail": info.get("thumbnail") or fb_thumb or None,
         "http_headers": dict(info.get("http_headers") or {}),
     }
 
