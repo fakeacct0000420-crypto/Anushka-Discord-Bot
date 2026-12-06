@@ -738,8 +738,8 @@ export default function App() {
               tintInk="#F5F2ED"
               shade="#0B0B0B"
               curl={100}
-              headroom={0.19}
-              footroom={0.09}
+              headroom={0.23}
+              footroom={0.08}
             >
               <div className="absolute inset-0 bg-[#0B0B0B]" />
               <div
@@ -752,7 +752,7 @@ export default function App() {
                 <div className="absolute inset-0 bg-[radial-gradient(55%_62%_at_50%_100%,rgba(254,202,202,0.55)_0%,rgba(220,38,38,0.5)_22%,rgba(139,13,26,0.68)_46%,rgba(55,6,12,0.85)_72%,transparent_96%)]" />
               </div>
 
-              <div className="pointer-events-none relative z-10 mx-auto max-w-[1100px] px-6 pt-8">
+              <div className="pointer-events-none relative z-10 mx-auto max-w-[1000px] px-6 pt-24">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
                     <span className="heist-eyebrow px-3 py-1 font-medium">Architecture</span>
@@ -842,8 +842,8 @@ export default function App() {
               tintInk="#F5F2ED"
               shade="#0B0B0B"
               curl={95}
-              headroom={0.21}
-              footroom={0.1}
+              headroom={0.24}
+              footroom={0.08}
             >
               <div className="absolute inset-0 bg-[#0B0B0B]" />
               <div
@@ -856,7 +856,7 @@ export default function App() {
                 <div className="absolute inset-0 bg-[radial-gradient(55%_62%_at_50%_100%,rgba(254,202,202,0.5)_0%,rgba(220,38,38,0.45)_24%,rgba(139,13,26,0.65)_48%,rgba(55,6,12,0.85)_74%,transparent_96%)]" />
               </div>
 
-              <div className="pointer-events-none relative z-10 mx-auto max-w-[1100px] px-6 pt-8">
+              <div className="pointer-events-none relative z-10 mx-auto max-w-[1000px] px-6 pt-24">
                 <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
                   485 Commands · 16 Categories · $ Prefix
                 </span>

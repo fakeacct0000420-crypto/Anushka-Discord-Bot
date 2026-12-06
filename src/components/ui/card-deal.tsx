@@ -195,7 +195,7 @@ export function CardDeal({
       const cols = phone ? 1 : Math.min(columns, n);
       const rows = Math.ceil(n / cols);
       const gap = phone ? 14 : Math.min(22, Math.max(12, W * 0.014));
-      const availW = Math.min(W * 0.92, 1100);
+      const availW = Math.min(W * 0.84, 1000);
       const availH = H * (1 - headroom - footroom);
       const w = phone
         ? Math.min(availW, 520)
