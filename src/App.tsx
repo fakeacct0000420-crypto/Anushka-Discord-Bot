@@ -391,52 +391,54 @@ export default function App() {
     return {
       label: `${item.cmd} (${item.cat}): ${item.desc}`,
       content: (
-        <div className="flex h-full w-full flex-col justify-between rounded-[22px] border border-[#8B0D1A]/40 bg-[var(--deal-bg,#120b0c)] p-[6.5cqw] text-[var(--deal-ink,#F5F2ED)] [container-type:size]">
-          <div>
-            <div className="mb-[2.2cqw] flex items-center justify-between gap-2">
-              <span className="font-mono text-[5.4cqw] font-semibold tracking-tight">
-                {item.cmd}
-              </span>
-              <span className="rounded-full border border-white/20 bg-white/[0.06] px-[2.6cqw] py-[0.7cqw] text-[2.9cqw] font-semibold tracking-wider uppercase">
-                {item.tier || item.cat}
-              </span>
+        <div className="h-full w-full rounded-[22px] border border-[#8B0D1A]/40 bg-[var(--deal-bg,#120b0c)] text-[var(--deal-ink,#F5F2ED)] [container-type:size]">
+          <div className="flex h-full flex-col justify-between p-[6.5cqw]">
+            <div>
+              <div className="mb-[2.2cqw] flex items-center justify-between gap-2">
+                <span className="font-mono text-[5.4cqw] font-semibold tracking-tight">
+                  {item.cmd}
+                </span>
+                <span className="rounded-full border border-white/20 bg-white/[0.06] px-[2.6cqw] py-[0.7cqw] text-[2.9cqw] font-semibold tracking-wider uppercase">
+                  {item.tier || item.cat}
+                </span>
+              </div>
+              <p className="line-clamp-2 text-[3.8cqw] leading-[1.35] text-[var(--deal-mute,#a8a29e)]">
+                {item.desc}
+              </p>
             </div>
-            <p className="line-clamp-2 text-[3.8cqw] leading-[1.35] text-[var(--deal-mute,#a8a29e)]">
-              {item.desc}
-            </p>
-          </div>
-          <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-[2.8cqw]">
-            <div className="flex flex-wrap gap-[1.4cqw]">
-              {item.args.length > 0 ? (
-                item.args.slice(0, 2).map((arg) => (
-                  <span
-                    key={arg}
-                    className="rounded-md border border-white/15 bg-white/[0.05] px-[2cqw] py-[0.6cqw] font-mono text-[3cqw]"
-                  >
-                    {arg}
-                  </span>
-                ))
-              ) : (
-                <span className="text-[3cqw] text-[var(--deal-mute,#78716c)]">no args</span>
-              )}
+            <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-[2.8cqw]">
+              <div className="flex flex-wrap gap-[1.4cqw]">
+                {item.args.length > 0 ? (
+                  item.args.slice(0, 2).map((arg) => (
+                    <span
+                      key={arg}
+                      className="rounded-md border border-white/15 bg-white/[0.05] px-[2cqw] py-[0.6cqw] font-mono text-[3cqw]"
+                    >
+                      {arg}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-[3cqw] text-[var(--deal-mute,#78716c)]">no args</span>
+                )}
+              </div>
+              <LightBeamButton
+                type="button"
+                onClick={() => copyCommand(item.cmd)}
+                className="px-[3.2cqw] py-[1.2cqw] text-[3.3cqw]"
+              >
+                {isCopied ? (
+                  <>
+                    <Check className="h-[3.5cqw] w-[3.5cqw] text-emerald-400" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-[3.5cqw] w-[3.5cqw]" />
+                    Copy
+                  </>
+                )}
+              </LightBeamButton>
             </div>
-            <LightBeamButton
-              type="button"
-              onClick={() => copyCommand(item.cmd)}
-              className="px-[3.2cqw] py-[1.2cqw] text-[3.3cqw]"
-            >
-              {isCopied ? (
-                <>
-                  <Check className="h-[3.5cqw] w-[3.5cqw] text-emerald-400" />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="h-[3.5cqw] w-[3.5cqw]" />
-                  Copy
-                </>
-              )}
-            </LightBeamButton>
           </div>
         </div>
       ),
