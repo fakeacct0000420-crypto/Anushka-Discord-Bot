@@ -8,6 +8,7 @@ persistence when DATABASE_URL is configured (no external Atlas needed).
 """
 import asyncio
 import copy
+from datetime import datetime
 import json
 import threading
 import uuid
@@ -15,6 +16,22 @@ from typing import Any, Optional
 
 import psycopg
 from pymongo import ReturnDocument
+
+
+def _json_default(obj: Any) -> Any:
+    if isinstance(obj, datetime):
+        return {"__datetime__": obj.isoformat()}
+    return str(obj)
+
+
+def _restore_types(val: Any) -> Any:
+    if isinstance(val, dict):
+        if "__datetime__" in val and len(val) == 1:
+            return datetime.fromisoformat(val["__datetime__"])
+        return {k: _restore_types(v) for k, v in val.items()}
+    if isinstance(val, list):
+        return [_restore_types(v) for v in val]
+    return val
 
 
 def _match_value(actual: Any, cond: Any) -> bool:
@@ -176,7 +193,7 @@ class AsyncPGCollection:
             conn = self._client._ensure_conn()
             with conn.cursor() as cur:
                 cur.execute("SELECT data FROM anushka_docs WHERE col = %s", (self._name,))
-                return [row[0] for row in cur.fetchall()]
+                return [_restore_types(row[0]) for row in cur.fetchall()]
 
     def _sync_upsert(self, doc: dict):
         doc_id = str(doc["_id"])
@@ -190,7 +207,7 @@ class AsyncPGCollection:
                     ON CONFLICT (col, doc_id)
                     DO UPDATE SET data = EXCLUDED.data
                     """,
-                    (self._name, doc_id, json.dumps(doc)),
+                    (self._name, doc_id, json.dumps(doc, default=_json_default)),
                 )
 
     def _sync_delete_ids(self, doc_ids: list[str]) -> int:

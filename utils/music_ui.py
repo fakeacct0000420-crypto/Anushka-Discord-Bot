@@ -7,6 +7,7 @@ filters, Like / Star / Save playlist persistence, and curated library seeds.
 import io
 import logging
 import textwrap
+import time
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Optional
 
@@ -367,7 +368,8 @@ class MusicDashboardView(discord.ui.View):
             elapsed_sec=mq.get_elapsed(),
         )
         new_view = MusicDashboardView(self.cog, self.guild_id, track, active_filter=mq.audio_filter, paused=paused)
-        file = discord.File(buf, filename="now_playing.png")
+        fname = f"now_playing_{int(time.monotonic() * 1000)}.png"
+        file = discord.File(buf, filename=fname)
         if interaction.message:
             mq.dashboard_message = interaction.message
             await interaction.message.edit(attachments=[file], view=new_view)

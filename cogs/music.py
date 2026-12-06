@@ -605,7 +605,7 @@ class Music(commands.Cog):
                     saves=saves,
                     elapsed_sec=mq.get_elapsed(),
                 )
-                await msg.edit(attachments=[discord.File(buf, filename="now_playing.png")])
+                await msg.edit(attachments=[discord.File(buf, filename=f"now_playing_{int(time.monotonic() * 1000)}.png")])
         except (asyncio.CancelledError, discord.NotFound, discord.Forbidden, discord.HTTPException):
             pass
 
@@ -626,7 +626,7 @@ class Music(commands.Cog):
             saves=saves,
             elapsed_sec=0,
         )
-        file = discord.File(buf, filename="now_playing.png")
+        file = discord.File(buf, filename=f"now_playing_{int(time.monotonic() * 1000)}.png")
         view = MusicDashboardView(self, ctx.guild.id, track, active_filter=mq.audio_filter, paused=False)
         content = extra_note if extra_note else None
         msg = await ctx.send(content=content, file=file, view=view)
