@@ -315,6 +315,9 @@ class AsyncPGClient:
     """Async Mongo-style client backed by Render PostgreSQL JSONB."""
 
     def __init__(self, dsn: str):
+        if ".render.com" in dsn and "sslmode=" not in dsn:
+            sep = "&" if "?" in dsn else "?"
+            dsn = f"{dsn}{sep}sslmode=require"
         self._dsn = dsn
         self._lock = threading.Lock()
         self._conn = None

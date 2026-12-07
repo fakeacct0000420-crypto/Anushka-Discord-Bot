@@ -805,17 +805,15 @@ class Music(commands.Cog):
         mq = self._get_queue(ctx.guild.id)
         vc = ctx.voice_client
         if vc is None:
-            vc = await target_channel.connect()
+            vc = await target_channel.connect(self_deaf=True)
             mq.voice_client = vc
         elif vc.channel != target_channel:
             await vc.move_to(target_channel)
             mq.voice_client = vc
-
-        # Ensure bot is not self-muted and allow DAVE/voice handshake to settle
-        try:
-            await ctx.guild.change_voice_state(channel=target_channel, self_mute=False, self_deaf=True)
-        except Exception:
-            pass
+            try:
+                await ctx.guild.change_voice_state(channel=target_channel, self_mute=False, self_deaf=True)
+            except Exception:
+                pass
         await asyncio.sleep(0.3)
 
         if ctx.guild.me.voice and ctx.guild.me.voice.mute:

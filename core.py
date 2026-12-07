@@ -50,12 +50,14 @@ if os.getenv("ENABLE_PRIVILEGED_INTENTS", "false").lower() == "true":
 # ── bot subclass ───────────────────────────────────────────────────────────────
 class Codex(commands.Bot):
     def __init__(self, intents_override=None):
+        proxy_url = (os.getenv("DISCORD_PROXY") or "").strip() or None
         super().__init__(
             command_prefix=commands.when_mentioned_or(PREFIX),
             intents=intents_override or intents,
             case_insensitive=True,
             help_command=None,          # Replaced by custom help below
             strip_after_prefix=True,
+            proxy=proxy_url,
         )
         self._ready_at: float = 0.0
 
@@ -183,6 +185,18 @@ class Codex(commands.Bot):
             return await self._reply_error(ctx, "❌ You don't have the required permission or role for this command.")
         if isinstance(error, (commands.MissingRequiredArgument, commands.BadArgument)):
             return await self._reply_error(ctx, f"❌ {error}")
+        orig = getattr(error, "original", error)
+        if isinstance(orig, discord.HTTPException) and orig.status == 429:
+            retry_hdr = orig.response.headers.get("Retry-After") if orig.response else None
+            try:
+                retry_s = float(retry_hdr) if retry_hdr else 0.0
+            except ValueError:
+                retry_s = 0.0
+            log.warning("Discord REST 429 during %s (retry_after=%.1fs)", ctx.command, retry_s)
+            if retry_s <= 5:
+                await asyncio.sleep(max(1.0, retry_s))
+                await self._reply_error(ctx, "⏳ Discord is temporarily rate-limiting requests right now. Please try again in a few seconds.")
+            return
         # Unhandled – log it and answer the interaction/channel so Discord doesn't time out
         log.exception("Unhandled command error in %s: %s", ctx.command, error)
         await self._reply_error(ctx, "⚠️ Something went wrong running that command. Please try again in a moment.")
