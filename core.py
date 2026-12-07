@@ -57,6 +57,7 @@ class Codex(commands.Bot):
             help_command=None,          # Replaced by custom help below
             strip_after_prefix=True,
         )
+        self._ready_at: float = 0.0
 
     async def setup_hook(self):
         """Load every .py file found in the cogs/ directory."""
@@ -123,6 +124,7 @@ class Codex(commands.Bot):
             log.warning("Failed to reconcile removed guilds: %s", exc)
 
     async def on_ready(self):
+        self._ready_at = asyncio.get_running_loop().time()
         log.info("Logged in as %s (%s)", self.user, self.user.id)
         await self._sync_all_guilds()
         await self._update_presence()
@@ -380,13 +382,13 @@ async def main():
     backoff = 5
     while idx < len(attempt_intents):
         mode, intent_cfg = attempt_intents[idx]
+        bot = None
         try:
             bot = Codex(intents_override=intent_cfg)
             bot.add_command(help_cmd)
             bot_holder["bot"] = bot
             async with bot:
                 log.info("Starting bot with intent mode: %s", mode)
-                backoff = 5
                 await bot.start(TOKEN)
         except discord.errors.PrivilegedIntentsRequired:
             log.warning(
@@ -394,14 +396,35 @@ async def main():
                 mode,
             )
             idx += 1
-        except (OSError, discord.HTTPException, discord.GatewayNotFound) as exc:
+        except discord.HTTPException as exc:
+            if bot and bot._ready_at > 0:
+                backoff = 5
+            if exc.status == 429:
+                retry_hdr = exc.response.headers.get("Retry-After") if exc.response else None
+                try:
+                    retry_s = float(retry_hdr) if retry_hdr else 0.0
+                except ValueError:
+                    retry_s = 0.0
+                wait_s = max(90.0, retry_s, float(backoff))
+                log.warning("Discord 429 rate-limit during login/gateway (%s); cooling down for %.0fs...", exc, wait_s)
+                await asyncio.sleep(wait_s)
+                backoff = min(600, max(120, int(backoff) * 2))
+            else:
+                log.warning("Discord HTTP error (%s); reconnecting in %ds...", exc, backoff)
+                await asyncio.sleep(backoff)
+                backoff = min(120, backoff * 2)
+        except (OSError, discord.GatewayNotFound) as exc:
+            if bot and bot._ready_at > 0:
+                backoff = 5
             log.warning("Gateway connection interrupted (%s); reconnecting in %ds...", exc, backoff)
             await asyncio.sleep(backoff)
-            backoff = min(30, backoff * 2)
+            backoff = min(120, backoff * 2)
         except Exception as exc:
+            if bot and bot._ready_at > 0:
+                backoff = 5
             log.exception("Unexpected bot runner error (%s); restarting in %ds...", exc, backoff)
             await asyncio.sleep(backoff)
-            backoff = min(30, backoff * 2)
+            backoff = min(120, backoff * 2)
 
 
 if __name__ == "__main__":
