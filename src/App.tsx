@@ -284,7 +284,7 @@ export default function App() {
 
   useEffect(() => {
     void fetchStats(false);
-    const id = window.setInterval(() => void fetchStats(false), 4000);
+    const id = window.setInterval(() => void fetchStats(false), 10000);
     const onVisible = () => {
       if (!document.hidden) void fetchStats(false);
     };

@@ -26,38 +26,30 @@ const DEFAULT_ACTIVITY = [
   { label: "JUN", users: 4100, delayMs: 36 },
 ];
 
-let _discordGuildCache = { ts: 0, count: null, pingMs: null };
+let _botHealthCache = { ts: 0, guilds: null, pingMs: null };
 
-async function getLiveDiscordGuildCount() {
-  const token = process.env.DISCORD_TOKEN;
-  if (!token) return { count: null, pingMs: null };
+async function getBotGatewaySnapshot() {
   const now = Date.now();
-  if (_discordGuildCache.count !== null && now - _discordGuildCache.ts < 3500) {
-    return { count: _discordGuildCache.count, pingMs: _discordGuildCache.pingMs };
+  if (_botHealthCache.guilds !== null && now - _botHealthCache.ts < 15000) {
+    return { guilds: _botHealthCache.guilds, pingMs: _botHealthCache.pingMs };
   }
-  const t0 = Date.now();
+  const botUrl = (process.env.BOT_API_URL || "https://anushka-discord-bot-zk5j.onrender.com").replace(/\/+$/, "");
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 3000);
-    const r = await fetch("https://discord.com/api/v10/users/@me/guilds", {
-      headers: {
-        Authorization: `Bot ${token}`,
-        "User-Agent": "DiscordBot (https://anushka-discord-bot-web.onrender.com, 1.0)",
-      },
-      signal: ctrl.signal,
-    });
+    const timer = setTimeout(() => ctrl.abort(), 2500);
+    const r = await fetch(`${botUrl}/health`, { signal: ctrl.signal });
     clearTimeout(timer);
-    const pingMs = Date.now() - t0;
     if (r.ok) {
-      const list = await r.json();
-      const count = Array.isArray(list) ? list.length : 0;
-      _discordGuildCache = { ts: now, count, pingMs };
-      return { count, pingMs };
+      const data = await r.json();
+      const guilds = typeof data.guilds === "number" ? data.guilds : null;
+      const pingMs = typeof data.latencyMs === "number" ? data.latencyMs : null;
+      _botHealthCache = { ts: now, guilds, pingMs };
+      return { guilds, pingMs };
     }
   } catch {
-    // Fall back cleanly to cached or DB count
+    // Fall back cleanly to DB count
   }
-  return { count: _discordGuildCache.count, pingMs: _discordGuildCache.pingMs };
+  return { guilds: _botHealthCache.guilds, pingMs: _botHealthCache.pingMs };
 }
 
 module.exports = async function handler(req, res) {
@@ -70,16 +62,16 @@ module.exports = async function handler(req, res) {
   }
 
   const started = Date.now();
-  const [recentEvents, liveDiscord] = await Promise.all([
+  const [recentEvents, liveBot] = await Promise.all([
     getEvents(),
-    getLiveDiscordGuildCount(),
+    getBotGatewaySnapshot(),
   ]);
   const hasIncident = recentEvents.some(
     (e) => e.severity === "critical" || e.severity === "error"
   );
 
   if (!process.env.MONGO_URI && !process.env.DATABASE_URL) {
-    const guilds = liveDiscord.count !== null ? liveDiscord.count : 1;
+    const guilds = liveBot.guilds !== null ? liveBot.guilds : 1;
     return res.status(200).json({
       dbConnected: false,
       guilds,
@@ -100,7 +92,7 @@ module.exports = async function handler(req, res) {
       uptimePercent: 99.98,
       usageHours: Math.max(24, guilds * 48.5),
       dbLatencyMs: Date.now() - started,
-      gatewayPingMs: liveDiscord.pingMs ?? 38,
+      gatewayPingMs: liveBot.pingMs ?? 38,
       deploymentStatus: hasIncident ? "Degraded" : "Operational",
       incidentCount: recentEvents.filter(
         (e) => e.severity === "critical" || e.severity === "error"
@@ -143,7 +135,7 @@ module.exports = async function handler(req, res) {
     };
     const dbLatencyMs = Date.now() - started;
     const dbGuildsCount = activeServers.length;
-    const guildsCount = liveDiscord.count !== null ? liveDiscord.count : dbGuildsCount;
+    const guildsCount = dbGuildsCount > 0 ? dbGuildsCount : (liveBot.guilds ?? 0);
     const totalMembers = activeServers.reduce(
       (sum, doc) => sum + (Number(doc.member_count) || 0),
       0
@@ -170,7 +162,7 @@ module.exports = async function handler(req, res) {
       usageHours: Math.max(24, guildsCount * 48.5),
       dbLatencyMs,
       gatewayPingMs:
-        liveDiscord.pingMs ?? Math.max(18, Math.min(95, Math.round(dbLatencyMs * 0.65))),
+        liveBot.pingMs ?? Math.max(18, Math.min(95, Math.round(dbLatencyMs * 0.65))),
       deploymentStatus: hasIncident ? "Degraded" : "Operational",
       incidentCount: recentEvents.filter(
         (e) => e.severity === "critical" || e.severity === "error"

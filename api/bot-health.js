@@ -21,60 +21,56 @@ module.exports = async function handler(req, res) {
   let guildCount = 0;
   let discordLatencyMs = 38;
 
-  // 1. Discord Bot Token & Guild Membership Check
-  const token = process.env.DISCORD_TOKEN;
-  if (!token) {
-    checks.push({
-      id: "discord_token",
-      label: "Discord Bot Token",
-      status: "warning",
-      score: 45,
-      latencyMs: 0,
-      detail: "DISCORD_TOKEN not set in Render env. Add token to monitor live guilds here.",
-    });
-  } else {
-    const t0 = Date.now();
-    try {
-      const r = await fetch("https://discord.com/api/v10/users/@me/guilds", {
-        headers: {
-          Authorization: `Bot ${token}`,
-          "User-Agent": "DiscordBot (https://anushka-discord-bot-web.onrender.com, 1.0)",
-        },
+  // 1. Live Bot Gateway Health (via internal bot /health + PostgreSQL servers, avoiding Discord REST 429)
+  const botUrl = (process.env.BOT_API_URL || "https://anushka-discord-bot-zk5j.onrender.com").replace(/\/+$/, "");
+  const t0 = Date.now();
+  let gwChecked = false;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    const r = await fetch(`${botUrl}/health`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    const botLatency = Date.now() - t0;
+    if (r.ok) {
+      const data = await r.json();
+      guildCount = typeof data.guilds === "number" ? data.guilds : 0;
+      discordLatencyMs = typeof data.latencyMs === "number" ? data.latencyMs : botLatency;
+      botLive = Boolean(data.gatewayReady ?? data.status === "online") && guildCount > 0;
+      gwChecked = true;
+      checks.push({
+        id: "discord_token",
+        label: "Discord Gateway & Server Join",
+        status: botLive ? "healthy" : "warning",
+        score: botLive ? 100 : 70,
+        latencyMs: discordLatencyMs,
+        detail: botLive
+          ? `Live gateway connected in ${guildCount} server(s) (${discordLatencyMs}ms ping).`
+          : `Bot service online (${data.status || "starting"}), gateway warming up (${guildCount} servers).`,
       });
-      discordLatencyMs = Date.now() - t0;
-      if (r.ok) {
-        const guilds = await r.json();
-        guildCount = Array.isArray(guilds) ? guilds.length : 0;
-        botLive = guildCount > 0;
-        checks.push({
-          id: "discord_token",
-          label: "Discord Gateway & Server Join",
-          status: guildCount > 0 ? "healthy" : "warning",
-          score: guildCount > 0 ? 100 : 65,
-          latencyMs: discordLatencyMs,
-          detail:
-            guildCount > 0
-              ? `Live in ${guildCount} server(s).`
-              : "Token valid, but bot has 0 servers — invite Anushka to Chatter Patter.",
-        });
-      } else {
-        checks.push({
-          id: "discord_token",
-          label: "Discord Bot Token",
-          status: "error",
-          score: 15,
-          latencyMs: discordLatencyMs,
-          detail: `Discord API returned HTTP ${r.status} (token expired or invalid — reset token in Developer Portal).`,
-        });
-      }
-    } catch (err) {
+    }
+  } catch {
+    // Fallback below
+  }
+
+  if (!gwChecked) {
+    const token = process.env.DISCORD_TOKEN;
+    if (!token) {
+      checks.push({
+        id: "discord_token",
+        label: "Discord Bot Token",
+        status: "warning",
+        score: 45,
+        latencyMs: 0,
+        detail: "Bot /health unreachable and DISCORD_TOKEN not set in Render env.",
+      });
+    } else {
       checks.push({
         id: "discord_token",
         label: "Discord Gateway",
-        status: "error",
-        score: 20,
+        status: "warning",
+        score: 55,
         latencyMs: Date.now() - t0,
-        detail: `Discord API unreachable: ${err.message}`,
+        detail: "Bot runtime health probe timed out; avoiding direct Discord REST poll to prevent 429 limits.",
       });
     }
   }

@@ -131,6 +131,8 @@ class Giveaway(commands.Cog):
     @is_moderator()
     async def poj_setup(self, ctx: commands.Context, channel: Optional[discord.TextChannel] = None):
         """Enable ping-on-join in a channel."""
+        if ctx.interaction and not ctx.interaction.response.is_done():
+            await ctx.defer()
         target = channel or ctx.channel
         await servers_col.update_one(
             {"guild_id": ctx.guild.id},
@@ -143,6 +145,8 @@ class Giveaway(commands.Cog):
     @is_moderator()
     async def poj_remove(self, ctx: commands.Context):
         """Disable ping-on-join."""
+        if ctx.interaction and not ctx.interaction.response.is_done():
+            await ctx.defer()
         await servers_col.update_one(
             {"guild_id": ctx.guild.id},
             {"$unset": {"pingonjoin_channel": ""}},
@@ -153,6 +157,8 @@ class Giveaway(commands.Cog):
     @is_moderator()
     async def poj_list(self, ctx: commands.Context):
         """View current ping-on-join configuration."""
+        if ctx.interaction and not ctx.interaction.response.is_done():
+            await ctx.defer()
         doc = await servers_col.find_one({"guild_id": ctx.guild.id})
         cid = (doc or {}).get("pingonjoin_channel")
         await ctx.send(f"Ping-on-join channel: <#{cid}>" if cid else "Ping-on-join is not configured.")

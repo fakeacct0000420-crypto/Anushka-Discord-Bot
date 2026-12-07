@@ -506,6 +506,10 @@ class Music(commands.Cog):
         if mq._restarting_filter:
             mq._restarting_filter = False
             return
+        if error and "NotReady" in str(error):
+            # Stop rather than rapid-firing queue tracks when DAVE E2EE handshake isn't ready
+            mq.current = None
+            return
         self.bot.loop.call_soon_threadsafe(self._play_next, guild_id)
 
     def _play_next(self, guild_id: int):
@@ -732,7 +736,7 @@ class Music(commands.Cog):
         """Periodically refresh the Now Playing card in Discord so elapsed time moves forward live."""
         try:
             while True:
-                await asyncio.sleep(8)
+                await asyncio.sleep(20)
                 mq = self._get_queue(guild_id)
                 guild = self.bot.get_guild(guild_id)
                 vc = guild.voice_client if guild else None
