@@ -120,7 +120,7 @@ const server = http.createServer(async (req, res) => {
   const parsed = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   const pathname = parsed.pathname;
 
-  if (pathname === "/healthz") {
+  if (pathname === "/healthz" || pathname === "/health") {
     return res.status(200).json({ ok: true, service: "anushka-discord-bot-web" });
   }
 
@@ -158,3 +158,18 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Anushka web & API server listening on port ${PORT}`);
 });
+
+if (process.env.RENDER || process.env.BOT_API_URL) {
+  const botTarget = (process.env.BOT_API_URL || "https://anushka-discord-bot-zk5j.onrender.com").replace(/\/+$/, "");
+  const selfTarget = (process.env.RENDER_EXTERNAL_URL || "https://anushka-discord-bot-web.onrender.com").replace(/\/+$/, "");
+  const keepaliveTimer = setInterval(async () => {
+    for (const url of [`${botTarget}/health`, `${selfTarget}/healthz`]) {
+      try {
+        await fetch(url, { method: "GET", signal: AbortSignal.timeout(8000) });
+      } catch {
+        // Ignore transient network errors; next tick retries in 4 minutes
+      }
+    }
+  }, 4 * 60 * 1000);
+  keepaliveTimer.unref();
+}

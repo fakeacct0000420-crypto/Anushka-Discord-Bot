@@ -156,27 +156,34 @@ class Codex(commands.Bot):
         except Exception as exc:
             log.warning("Failed member-remove sync for guild %s: %s", member.guild.id, exc)
 
-    async def on_command_error(self, ctx: commands.Context, error: Exception):
-        """Global fallback error handler."""
-        if isinstance(error, commands.CommandNotFound):
-            return  # Silently ignore unknown commands
-        if isinstance(error, commands.NoPrivateMessage):
-            return await ctx.send("This command can only be used in a server.")
-        if isinstance(error, commands.CommandOnCooldown):
-            return await ctx.send(f"⏳ Slow down! Try again in `{error.retry_after:.1f}s`.")
-        if isinstance(error, commands.BotMissingPermissions):
-            perms = ", ".join(error.missing_permissions)
-            return await ctx.send(f"❌ I'm missing permissions: `{perms}`")
-        # Unhandled – log it and answer the interaction/channel so Discord doesn't time out
-        log.exception("Unhandled command error in %s: %s", ctx.command, error)
+    @staticmethod
+    async def _reply_error(ctx: commands.Context, msg: str):
         try:
-            msg = "⚠️ Something went wrong running that command. Please try again in a moment."
             if ctx.interaction and ctx.interaction.response.is_done():
                 await ctx.interaction.followup.send(msg, ephemeral=True)
             else:
                 await ctx.send(msg)
         except Exception:
             pass
+
+    async def on_command_error(self, ctx: commands.Context, error: Exception):
+        """Global fallback error handler."""
+        if isinstance(error, commands.CommandNotFound):
+            return  # Silently ignore unknown commands
+        if isinstance(error, commands.NoPrivateMessage):
+            return await self._reply_error(ctx, "This command can only be used in a server.")
+        if isinstance(error, commands.CommandOnCooldown):
+            return await self._reply_error(ctx, f"⏳ Slow down! Try again in `{error.retry_after:.1f}s`.")
+        if isinstance(error, commands.BotMissingPermissions):
+            perms = ", ".join(error.missing_permissions)
+            return await self._reply_error(ctx, f"❌ I'm missing permissions: `{perms}`")
+        if isinstance(error, commands.CheckFailure):
+            return await self._reply_error(ctx, "❌ You don't have the required permission or role for this command.")
+        if isinstance(error, (commands.MissingRequiredArgument, commands.BadArgument)):
+            return await self._reply_error(ctx, f"❌ {error}")
+        # Unhandled – log it and answer the interaction/channel so Discord doesn't time out
+        log.exception("Unhandled command error in %s: %s", ctx.command, error)
+        await self._reply_error(ctx, "⚠️ Something went wrong running that command. Please try again in a moment.")
 
 
 # ── custom help command ────────────────────────────────────────────────────────
@@ -262,10 +269,16 @@ async def start_health_server(bot_holder: dict):
         app = web.Application(middlewares=[cors_middleware])
 
         async def health_handler(request):
+            b = bot_holder.get("bot")
+            gw_ready = bool(b and b.is_ready() and not b.is_closed())
+            latency_ms = round(b.latency * 1000) if (b and b.latency and b.latency == b.latency) else None
             return web.json_response({
-                "status": "online",
+                "status": "online" if gw_ready else "starting",
                 "bot": "Anushka",
-                "uptime": "active"
+                "uptime": "active",
+                "gatewayReady": gw_ready,
+                "guilds": len(b.guilds) if b else 0,
+                "latencyMs": latency_ms,
             })
 
         async def music_state_handler(request):
@@ -324,6 +337,24 @@ async def start_health_server(bot_holder: dict):
         site = web.TCPSite(runner, "0.0.0.0", port)
         await site.start()
         log.info("Cloud health & Music API server listening on port %d", port)
+
+        if os.getenv("RENDER") or os.getenv("RENDER_EXTERNAL_URL"):
+            bot_self_url = os.getenv(
+                "RENDER_EXTERNAL_URL", "https://anushka-discord-bot-zk5j.onrender.com"
+            ).rstrip("/")
+
+            async def _keepalive_loop():
+                async with aiohttp.ClientSession() as session:
+                    while True:
+                        await asyncio.sleep(240)
+                        for ping_url in (f"{web_dashboard_url}/healthz", f"{bot_self_url}/health"):
+                            try:
+                                async with session.get(ping_url, timeout=aiohttp.ClientTimeout(total=8)):
+                                    pass
+                            except Exception:
+                                pass
+
+            bot_holder["keepalive_task"] = asyncio.create_task(_keepalive_loop())
     except Exception as e:
         log.warning("Could not start cloud health server on port %s: %s", port_str, e)
 
@@ -345,20 +376,32 @@ async def main():
     default_only.voice_states = True
     attempt_intents.append(("default", default_only))
 
-    for mode, intent_cfg in attempt_intents:
+    idx = 0
+    backoff = 5
+    while idx < len(attempt_intents):
+        mode, intent_cfg = attempt_intents[idx]
         try:
             bot = Codex(intents_override=intent_cfg)
             bot.add_command(help_cmd)
             bot_holder["bot"] = bot
             async with bot:
                 log.info("Starting bot with intent mode: %s", mode)
+                backoff = 5
                 await bot.start(TOKEN)
-            break
         except discord.errors.PrivilegedIntentsRequired:
             log.warning(
                 "Intent mode '%s' rejected by Discord Developer Portal; trying next fallback.",
                 mode,
             )
+            idx += 1
+        except (OSError, discord.HTTPException, discord.GatewayNotFound) as exc:
+            log.warning("Gateway connection interrupted (%s); reconnecting in %ds...", exc, backoff)
+            await asyncio.sleep(backoff)
+            backoff = min(30, backoff * 2)
+        except Exception as exc:
+            log.exception("Unexpected bot runner error (%s); restarting in %ds...", exc, backoff)
+            await asyncio.sleep(backoff)
+            backoff = min(30, backoff * 2)
 
 
 if __name__ == "__main__":

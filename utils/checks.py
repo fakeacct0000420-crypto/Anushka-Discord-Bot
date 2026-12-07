@@ -31,13 +31,13 @@ def is_moderator():
 
 
 def is_music_dj():
-    """Check that the invoking member has the configured music / DJ role."""
+    """Check that the invoking member has the configured music / DJ role (open if unset)."""
     async def predicate(ctx: commands.Context) -> bool:
         if ctx.guild is None:
             return False
         role_id = await _get_role_id(ctx.guild.id, "music_role")
         if role_id is None:
-            return ctx.author.guild_permissions.administrator
-        return any(r.id == role_id for r in ctx.author.roles)
+            return True
+        return ctx.author.guild_permissions.administrator or any(r.id == role_id for r in ctx.author.roles)
 
     return commands.check(predicate)

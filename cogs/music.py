@@ -84,6 +84,7 @@ class MusicQueue:
         self.paused_total: float = 0.0
         self.dashboard_message: Optional[discord.Message] = None
         self.progress_task: Optional[asyncio.Task] = None
+        self.recent_titles: list[str] = []
 
     def start_timer(self):
         self.started_at = time.monotonic()
@@ -514,8 +515,18 @@ class Music(commands.Cog):
         if mq.loop and prev:
             mq.queue.insert(0, prev)
         if not mq.queue:
-            if mq.autoplay and prev and mq.voice_client and mq.voice_client.is_connected():
-                auto_track = {"title": f"{prev['title']} Mix", "search": f"{prev.get('artist', '')} {prev['title']} mix audio"}
+            vc_ch = mq.voice_client.channel if mq.voice_client else None
+            has_listeners = bool(vc_ch and any(not m.bot for m in vc_ch.members))
+            if mq.autoplay and prev and mq.voice_client and mq.voice_client.is_connected() and has_listeners:
+                prev_title = prev.get("title") or ""
+                if prev_title and prev_title not in mq.recent_titles:
+                    mq.recent_titles.append(prev_title)
+                    mq.recent_titles = mq.recent_titles[-8:]
+                styles = ("acoustic chill", "lofi remix", "top hits", "indie pop mix")
+                hint = styles[len(mq.recent_titles) % len(styles)]
+                artist = (prev.get("artist") or "").strip()
+                query_seed = f"{artist} {hint}".strip() if artist and artist not in ("YouTube / SoundCloud Audio", "..") else f"{prev_title} {hint}"
+                auto_track = {"title": f"{prev_title} · Up Next", "search": query_seed}
                 mq.current = auto_track
                 asyncio.run_coroutine_threadsafe(self._resolve_and_play(guild_id, auto_track), self.bot.loop)
                 return
