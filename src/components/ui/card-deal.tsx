@@ -194,8 +194,10 @@ export function CardDeal({
       const phone = W < 640;
       const cols = phone ? 1 : Math.min(columns, n);
       const rows = Math.ceil(n / cols);
-      const gap = phone ? 14 : Math.min(22, Math.max(12, W * 0.014));
-      const availW = Math.min(W * 0.84, 1000);
+      const gap = phone ? 14 : Math.min(20, Math.max(12, W * 0.014));
+      const dockReserve = W >= 768 ? 84 : 0;
+      const centerOffsetX = W >= 768 ? -dockReserve / 2 : 0;
+      const availW = Math.min((W - dockReserve) * 0.88, 960);
       const availH = H * (1 - headroom - footroom);
       const w = phone
         ? Math.min(availW, 520)
@@ -215,11 +217,11 @@ export function CardDeal({
         const r = Math.floor(i / cols);
         const c = i % cols;
         return {
-          x: -totalW / 2 + c * (w + gap) + w / 2,
+          x: centerOffsetX - totalW / 2 + c * (w + gap) + w / 2,
           y: top + r * (size.h + gap) + size.h / 2,
         };
       });
-      box = { x: -totalW / 2, y: top, w: totalW, h: totalH };
+      box = { x: centerOffsetX - totalW / 2, y: top, w: totalW, h: totalH };
       els.forEach((el) => {
         el.style.width = `${w}px`;
         el.style.height = `${size.h}px`;
@@ -281,7 +283,7 @@ export function CardDeal({
         const flatEl = el.children[1] as HTMLElement;
         stripsEl.style.visibility = flat ? "hidden" : "";
         flatEl.style.visibility = flat ? "" : "hidden";
-        flatEl.style.pointerEvents = flat && t > 0.92 ? "auto" : "none";
+        flatEl.style.pointerEvents = flat && t > 0.65 ? "auto" : "none";
         el.style.setProperty("--r", (s < 0 ? inner : outer).toFixed(3));
         el.style.setProperty("--l", (s < 0 ? outer : inner).toFixed(3));
         const face =

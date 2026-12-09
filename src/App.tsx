@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import Lenis from "lenis";
 import {
   Shield,
   AlertTriangle,
@@ -22,6 +23,8 @@ import {
   RefreshCw,
   Lock,
   X,
+  ChevronRight,
+  Zap,
 } from "lucide-react";
 import MorphOrb from "@/components/ui/ai-thiking-orb-and-input";
 import { BorderBeam } from "@/components/ui/border-beam";
@@ -141,6 +144,47 @@ function AnimatedNumber({ value }: { value: number }) {
   return <>{display.toLocaleString()}</>;
 }
 
+function SpotlightMotionCard({
+  children,
+  className = "",
+  delay = 0,
+}: {
+  children: ReactNode;
+  className?: string;
+  delay?: number;
+}) {
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  return (
+    <motion.div
+      ref={cardRef}
+      initial={{ opacity: 0, y: 26, scale: 0.97 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={{ once: false, amount: 0.08 }}
+      whileHover={{ y: -4, scale: 1.012 }}
+      transition={{ duration: 0.36, delay, ease: [0.22, 1, 0.36, 1] }}
+      onMouseMove={(e) => {
+        const el = cardRef.current;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+        el.style.setProperty("--my", `${e.clientY - rect.top}px`);
+      }}
+      className={`group heist-card relative overflow-hidden ${className}`}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+        style={{
+          background:
+            "radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(220, 38, 38, 0.16), transparent 72%)",
+        }}
+      />
+      {children}
+    </motion.div>
+  );
+}
+
 function HeroWaveCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -234,6 +278,24 @@ export default function App() {
   const [scrollPct, setScrollPct] = useState(0);
   const [drawerScrollPct, setDrawerScrollPct] = useState(0);
   const drawerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const lenis = new Lenis({
+      duration: 1.05,
+      easing: (t) => 1 - Math.pow(1 - t, 4),
+      smoothWheel: true,
+    });
+    let raf = 0;
+    const rafLoop = (time: number) => {
+      lenis.raf(time);
+      raf = requestAnimationFrame(rafLoop);
+    };
+    raf = requestAnimationFrame(rafLoop);
+    return () => {
+      cancelAnimationFrame(raf);
+      lenis.destroy();
+    };
+  }, []);
 
   useEffect(() => {
     const onScroll = () => {
@@ -353,15 +415,15 @@ export default function App() {
   };
 
   const MODULE_DEFS = [
-    { icon: Disc3, title: "Spotify + YouTube Music", desc: "Resolves Spotify links via oEmbed and streams via yt-dlp + FFmpeg + Davey E2EE." },
-    { icon: Shield, title: "Moderation", desc: "Kick, ban, unban, native timeouts, purge, and MongoDB role bindings." },
-    { icon: AlertTriangle, title: "AutoMod & Strikes", desc: "5-tier automatic escalation with AES-256-GCM encrypted reason logs." },
-    { icon: Siren, title: "AntiNuke Shield", desc: "Rolling 60s protection against mass bans, kicks, deletions, and webhooks." },
-    { icon: Coins, title: "Economy & Casino", desc: "Wallet/bank vault, daily, work, rob, leaderboard, slots, dice, and blackjack." },
-    { icon: Gamepad2, title: "Fun & Mini-Games", desc: "Interactive button RPS, 8-ball, snake, cookie, tictactoe, and safe math." },
-    { icon: Heart, title: "Social & Family", desc: "Roleplay actions plus persistent marriage & adoption trees in MongoDB." },
-    { icon: Wrench, title: "Utility & Customize", desc: "Base64, hex color inspector, custom tags, settings, and server themes." },
-    { icon: Gift, title: "Giveaways & Joins", desc: "Button-entry timed giveaways, rerolls, and auto ping-on-join channels." },
+    { id: "01", tag: "VOICE", stack: "Davey E2EE", icon: Disc3, title: "Spotify + YouTube Music", desc: "Resolves Spotify links via oEmbed and streams via yt-dlp + FFmpeg + Davey E2EE." },
+    { id: "02", tag: "MOD", stack: "Role Sync", icon: Shield, title: "Moderation", desc: "Kick, ban, unban, native timeouts, purge, and MongoDB role bindings." },
+    { id: "03", tag: "SHIELD", stack: "AES-256", icon: AlertTriangle, title: "AutoMod & Strikes", desc: "5-tier automatic escalation with AES-256-GCM encrypted reason logs." },
+    { id: "04", tag: "DEFENSE", stack: "60s Guard", icon: Siren, title: "AntiNuke Shield", desc: "Rolling 60s protection against mass bans, kicks, deletions, and webhooks." },
+    { id: "05", tag: "ECO", stack: "Vault + Casino", icon: Coins, title: "Economy & Casino", desc: "Wallet/bank vault, daily, work, rob, leaderboard, slots, dice, and blackjack." },
+    { id: "06", tag: "ARCADE", stack: "Live Buttons", icon: Gamepad2, title: "Fun & Mini-Games", desc: "Interactive button RPS, 8-ball, snake, cookie, tictactoe, and safe math." },
+    { id: "07", tag: "SOCIAL", stack: "Family Trees", icon: Heart, title: "Social & Family", desc: "Roleplay actions plus persistent marriage & adoption trees in MongoDB." },
+    { id: "08", tag: "TOOLS", stack: "Server Themes", icon: Wrench, title: "Utility & Customize", desc: "Base64, hex color inspector, custom tags, settings, and server themes." },
+    { id: "09", tag: "EVENTS", stack: "Auto Join", icon: Gift, title: "Giveaways & Joins", desc: "Button-entry timed giveaways, rerolls, and auto ping-on-join channels." },
   ];
 
   const moduleDealCards: DealCard[] = MODULE_DEFS.map((mod) => {
@@ -369,18 +431,37 @@ export default function App() {
     return {
       label: `${mod.title}: ${mod.desc}`,
       content: (
-        <div className="h-full w-full rounded-[24px] border border-[#8B0D1A]/40 bg-[var(--deal-bg,#120b0c)] text-[var(--deal-ink,#F5F2ED)] [container-type:size]">
-          <div className="flex h-full flex-col justify-between p-[7cqw]">
-            <div className="inline-flex w-fit rounded-[12px] border border-white/15 bg-white/[0.06] p-[2.6cqw] text-[var(--deal-ink,#fca5a5)]">
-              <Icon className="h-[6cqw] w-[6cqw]" />
+        <div className="group h-full w-full overflow-hidden rounded-[22px] border border-[#8B0D1A]/45 bg-[linear-gradient(155deg,#180b0e_0%,#0B0B0B_75%)] text-[var(--deal-ink,#F5F2ED)] shadow-[0_14px_34px_rgba(0,0,0,0.6)] transition-transform duration-300 hover:-translate-y-1 [container-type:size]">
+          <div className="flex h-full flex-col justify-between p-[6.5cqw]">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-[2.5cqw]">
+                <span className="font-mono text-[4.6cqw] font-bold tracking-wider text-red-400/90">
+                  {mod.id}
+                </span>
+                <span className="rounded-full border border-red-500/35 bg-[#8B0D1A]/25 px-[2.4cqw] py-[0.6cqw] font-mono text-[2.7cqw] font-semibold tracking-widest text-red-200 uppercase">
+                  {mod.tag}
+                </span>
+              </div>
+              <div className="inline-flex rounded-[11px] border border-white/15 bg-white/[0.06] p-[2.3cqw] text-[var(--deal-ink,#fca5a5)]">
+                <Icon className="h-[5.4cqw] w-[5.4cqw]" />
+              </div>
             </div>
-            <div>
-              <h3 className="font-display mb-[2cqw] text-[5.6cqw] leading-tight font-semibold tracking-tight">
+
+            <div className="my-[1cqw] border-l-2 border-red-500/60 pl-[3.5cqw]">
+              <h3 className="font-display mb-[1.4cqw] text-[5.4cqw] leading-tight font-semibold tracking-tight">
                 {mod.title}
               </h3>
-              <p className="line-clamp-3 text-[3.8cqw] leading-[1.35] text-[var(--deal-mute,#a8a29e)]">
+              <p className="line-clamp-2 text-[3.6cqw] leading-[1.35] text-[var(--deal-mute,#a8a29e)]">
                 {mod.desc}
               </p>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-white/10 pt-[2.2cqw] text-[2.9cqw] text-stone-400">
+              <span className="inline-flex items-center gap-[1.5cqw] font-mono">
+                <span className="h-[1.6cqw] w-[1.6cqw] rounded-full bg-red-500 shadow-[0_0_8px_#dc2626]" />
+                {mod.stack}
+              </span>
+              <span className="font-mono text-red-300/90 uppercase">Ready →</span>
             </div>
           </div>
         </div>
@@ -397,49 +478,53 @@ export default function App() {
     return {
       label: `${item.cmd} (${item.cat}): ${item.desc}`,
       content: (
-        <div className="h-full w-full rounded-[22px] border border-[#8B0D1A]/40 bg-[var(--deal-bg,#120b0c)] text-[var(--deal-ink,#F5F2ED)] [container-type:size]">
-          <div className="flex h-full flex-col justify-between p-[6.5cqw]">
-            <div>
-              <div className="mb-[2.2cqw] flex items-center justify-between gap-2">
-                <span className="font-mono text-[5.4cqw] font-semibold tracking-tight">
+        <div className="h-full w-full overflow-hidden rounded-[22px] border border-[#8B0D1A]/45 bg-[linear-gradient(155deg,#170a0d_0%,#0B0B0B_78%)] text-[var(--deal-ink,#F5F2ED)] [container-type:size]">
+          <div className="flex h-full flex-col justify-between p-[6cqw]">
+            <div className="flex items-center justify-between border-b border-white/10 pb-[2.2cqw]">
+              <div className="flex items-center gap-[1.6cqw]">
+                <span className="h-[1.8cqw] w-[1.8cqw] rounded-full bg-red-500" />
+                <span className="h-[1.8cqw] w-[1.8cqw] rounded-full bg-amber-400/70" />
+                <span className="ml-[1cqw] font-mono text-[4.8cqw] font-semibold tracking-tight text-[#F5F2ED]">
                   {item.cmd}
                 </span>
-                <span className="rounded-full border border-white/20 bg-white/[0.06] px-[2.6cqw] py-[0.7cqw] text-[2.9cqw] font-semibold tracking-wider uppercase">
-                  {item.tier || item.cat}
-                </span>
               </div>
-              <p className="line-clamp-2 text-[3.8cqw] leading-[1.35] text-[var(--deal-mute,#a8a29e)]">
-                {item.desc}
-              </p>
+              <span className="rounded-full border border-white/20 bg-white/[0.06] px-[2.4cqw] py-[0.6cqw] font-mono text-[2.7cqw] font-semibold tracking-wider uppercase">
+                {item.tier || item.cat}
+              </span>
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-[2.8cqw]">
+
+            <p className="line-clamp-2 text-[3.7cqw] leading-[1.38] text-[var(--deal-mute,#a8a29e)]">
+              {item.desc}
+            </p>
+
+            <div className="flex items-center justify-between gap-2 pt-[1.5cqw]">
               <div className="flex flex-wrap gap-[1.4cqw]">
                 {item.args.length > 0 ? (
                   item.args.slice(0, 2).map((arg) => (
                     <span
                       key={arg}
-                      className="rounded-md border border-white/15 bg-white/[0.05] px-[2cqw] py-[0.6cqw] font-mono text-[3cqw]"
+                      className="rounded-md border border-red-500/25 bg-[#8B0D1A]/15 px-[2cqw] py-[0.6cqw] font-mono text-[2.9cqw] text-red-200"
                     >
-                      {arg}
+                      &lt;{arg}&gt;
                     </span>
                   ))
                 ) : (
-                  <span className="text-[3cqw] text-[var(--deal-mute,#78716c)]">no args</span>
+                  <span className="font-mono text-[2.9cqw] text-[var(--deal-mute,#78716c)]">no args</span>
                 )}
               </div>
               <LightBeamButton
                 type="button"
                 onClick={() => copyCommand(item.cmd)}
-                className="px-[3.2cqw] py-[1.2cqw] text-[3.3cqw]"
+                className="px-[3cqw] py-[1.1cqw] text-[3.2cqw]"
               >
                 {isCopied ? (
                   <>
-                    <Check className="h-[3.5cqw] w-[3.5cqw] text-emerald-400" />
+                    <Check className="h-[3.4cqw] w-[3.4cqw] text-emerald-400" />
                     Copied
                   </>
                 ) : (
                   <>
-                    <Copy className="h-[3.5cqw] w-[3.5cqw]" />
+                    <Copy className="h-[3.4cqw] w-[3.4cqw]" />
                     Copy
                   </>
                 )}
@@ -485,8 +570,8 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#0B0B0B] text-[#F5F2ED]">
-      {/* FLOATING BLACK & CRIMSON GLASS NAV PILL (Spotlight + TextRoll) */}
-      <header className="sticky top-4 z-50 mx-auto max-w-[1060px] px-4">
+      {/* FLOATING BLACK & CRIMSON GLASS NAV PILL (Single-Row Spotlight + TextRoll) */}
+      <header className="sticky top-4 z-50 mx-auto max-w-[1120px] px-4 md:pr-24">
         <nav
           ref={navContainerRef}
           aria-label="Primary navigation"
@@ -496,7 +581,7 @@ export default function App() {
           }}
           onMouseLeave={() => setNavSpotX(null)}
           style={{ "--nav-spot-x": `${navSpotX ?? 0}px` } as React.CSSProperties}
-          className="glass-dock relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-full px-4 py-2"
+          className="glass-dock relative flex flex-nowrap items-center justify-between gap-2 overflow-hidden rounded-full px-3.5 py-2 whitespace-nowrap"
         >
           <div
             aria-hidden="true"
@@ -507,20 +592,20 @@ export default function App() {
                 "radial-gradient(150px circle at var(--nav-spot-x, 50%) 100%, rgba(220,38,38,0.22) 0%, transparent 65%)",
             }}
           />
-          <div className="relative z-10 flex items-center gap-3">
-            <div className="h-8 w-8 overflow-hidden rounded-full border border-red-500/60">
+          <div className="relative z-10 flex shrink-0 items-center gap-2.5">
+            <div className="h-8 w-8 shrink-0 overflow-hidden rounded-full border border-red-500/60">
               <img src="/avatar.jpg" alt="Anushka" className="h-full w-full object-cover" />
             </div>
             <span className="font-display text-sm font-semibold tracking-tight text-[#F5F2ED]">
               Anushka
             </span>
-            <span className="hidden items-center gap-1.5 rounded-full border border-[#8B0D1A]/60 bg-[#8B0D1A]/25 px-2.5 py-0.5 text-[11px] font-medium text-red-200 sm:inline-flex">
+            <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[#8B0D1A]/60 bg-[#8B0D1A]/25 px-2.5 py-0.5 text-[11px] font-medium text-red-200 lg:inline-flex">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />
               {stats.guilds} Server{stats.guilds === 1 ? "" : "s"} Live
             </span>
           </div>
 
-          <div className="relative z-10 flex items-center gap-1">
+          <div className="relative z-10 flex shrink-0 items-center gap-0.5 sm:gap-1">
             {(
               [
                 { id: "overview", label: "Overview" },
@@ -528,7 +613,7 @@ export default function App() {
                 { id: "modules", label: "Modules" },
                 { id: "strikes", label: "Strikes" },
                 { id: "commands", label: "Commands" },
-                { id: "developer", label: "Dev Console" },
+                { id: "developer", label: "Console" },
               ] as const
             ).map((t) => {
               const active = activeTab === t.id;
@@ -537,7 +622,7 @@ export default function App() {
                   key={t.id}
                   type="button"
                   onClick={() => scrollToSection(t.id)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                  className={`shrink-0 rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-3 ${
                     active
                       ? "bg-[#dc2626] text-[#F5F2ED] shadow-[0_0_18px_rgba(220,38,38,0.45)]"
                       : "text-stone-400 hover:bg-white/[0.05] hover:text-[#F5F2ED]"
@@ -552,11 +637,11 @@ export default function App() {
               href={INVITE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="ml-1 inline-flex"
+              className="ml-1 inline-flex shrink-0"
             >
-              <LightBeamButton type="button" className="px-4 py-1.5 text-xs">
+              <LightBeamButton type="button" className="px-3.5 py-1.5 text-xs">
                 <TextRoll>Invite</TextRoll>
-                <ArrowUpRight className="h-3.5 w-3.5" />
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
               </LightBeamButton>
             </a>
           </div>
@@ -566,17 +651,17 @@ export default function App() {
       {/* HERO WITH LIGHT LINES, FLIP-FADE KINETIC TEXT & WAVE CANVAS */}
       <section
         id="section-overview"
-        className="relative flex min-h-[76vh] flex-col items-center justify-center overflow-hidden px-6 pt-20 pb-16 text-center"
+        className="relative flex min-h-[78vh] flex-col items-center justify-center overflow-hidden px-6 pt-24 pb-16 text-center md:pr-20"
       >
         <LightLines
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-50"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-55"
           gradientFrom="#dc2626"
           gradientTo="#8B0D1A"
           lightColor="#fca5a5"
           lineColor="#dc2626"
-          linesOpacity={0.07}
-          lightsOpacity={0.6}
-          speedMultiplier={1.15}
+          linesOpacity={0.08}
+          lightsOpacity={0.65}
+          speedMultiplier={1.2}
         />
         <HeroWaveCanvas />
         <div className="pointer-events-none absolute top-1/2 left-1/2 h-[380px] w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#8B0D1A]/35 blur-[85px]" />
@@ -591,29 +676,36 @@ export default function App() {
             <img src="/avatar.jpg" alt="Anushka" className="h-full w-full object-cover" />
           </div>
 
-          <div className="mb-4 inline-flex items-center justify-center rounded-full border border-[#8B0D1A]/50 bg-[#120b0c]/85 px-4 py-1.5 backdrop-blur-md">
+          <div className="mb-5 inline-flex h-8 min-w-[180px] items-center justify-center rounded-full border border-[#8B0D1A]/55 bg-[#120b0c]/90 px-4 backdrop-blur-md">
             <FlipFadeText
               words={["LIVE MUSIC", "ANTINUKE 60S", "AUTOMOD", "ECONOMY", "485 COMMANDS"]}
-              interval={2400}
-              letterDuration={0.45}
-              staggerDelay={0.05}
-              exitStaggerDelay={0.03}
+              interval={2200}
+              letterDuration={0.42}
+              staggerDelay={0.045}
+              exitStaggerDelay={0.025}
               className="min-h-0"
               textClassName="font-mono text-[11px] md:text-xs font-semibold tracking-[0.22em] text-red-300 whitespace-nowrap"
             />
           </div>
 
-          <h1 className="font-display mb-4 text-[clamp(36px,6.2vw,60px)] leading-[0.98] font-semibold tracking-[-0.05em] text-[#F5F2ED]">
-            Enhance your server
+          <h1 className="font-display mb-4 text-[clamp(36px,6.2vw,64px)] leading-[0.96] font-semibold tracking-[-0.045em] text-[#F5F2ED]">
+            Command your server
             <br />
-            <span className="font-light italic text-red-400">with Anushka</span>
+            <span className="bg-gradient-to-r from-red-300 via-red-400 to-[#dc2626] bg-clip-text font-light italic text-transparent">
+              with Anushka
+            </span>
           </h1>
 
-          <p className="mx-auto mb-8 max-w-lg text-sm text-stone-400 sm:text-base">
-            12 operational cogs · 16 categories · Spotify &amp; YouTube voice
-            streaming, AES-256-GCM encrypted moderation, and{" "}
-            <code className="text-red-300">$</code> prefix commands.
-          </p>
+          <div className="mx-auto mb-8 flex flex-wrap items-center justify-center gap-2 text-xs text-stone-300">
+            {["12 Active Cogs", "16 Categories", "Spotify + YouTube E2EE", "AES-256 Strikes", "$ Prefix"].map((spec) => (
+              <span
+                key={spec}
+                className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-[11px] text-stone-300"
+              >
+                {spec}
+              </span>
+            ))}
+          </div>
 
           <div className="flex flex-wrap items-center justify-center gap-4">
             <a
@@ -634,13 +726,13 @@ export default function App() {
               onClick={() => scrollToSection("commands")}
             >
               <Terminal className="h-4 w-4 text-red-400" />
-              <TextRoll>View $ Commands</TextRoll>
+              <TextRoll>Explore 485 Commands</TextRoll>
             </LightBeamButton>
           </div>
         </motion.div>
       </section>
 
-      <main className="relative z-10 mx-auto max-w-[1060px] px-5 pb-24">
+      <main className="relative z-10 mx-auto max-w-[1120px] px-5 pb-24 md:pr-24">
         {/* LIVE DATABASE COUNTER + PERFORMANCE ANALYTICS */}
         <section id="section-analytics" className="mb-16 scroll-mt-24">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -663,47 +755,60 @@ export default function App() {
             </LightBeamButton>
           </div>
 
-          {/* Live Counter Tiles */}
+          {/* Live Counter Tiles (Equal-Height Glowing Bento KPI Cards) */}
           <div className="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {[
               {
                 icon: Server,
+                tag: "GUILDS",
                 num: stats.guilds,
                 suffix: "",
-                label: "Servers Joined (Live)",
+                label: "Servers Joined",
+                sub: `${(stats.totalMembers ?? 0).toLocaleString()} members live`,
+                bar: 92,
               },
               {
                 icon: Gauge,
+                tag: "WS PING",
                 num: stats.gatewayPingMs,
                 suffix: "ms",
-                label: "Gateway Ping",
+                label: "Gateway Latency",
+                sub: "Discord WebSocket shard",
+                bar: Math.max(40, Math.min(98, 100 - stats.gatewayPingMs * 0.25)),
               },
               {
                 icon: AlertTriangle,
+                tag: "SAFETY",
                 num: stats.totalWarnings,
                 suffix: "",
                 label: "Warnings Logged",
+                sub: "AES-256-GCM audit trail",
+                bar: 68,
               },
               {
                 icon: Coins,
+                tag: "BILLING",
                 num: stats.plansPurchased ?? 0,
                 suffix: "",
                 label: "Plans Purchased",
+                sub: "Live checkout upgrades",
+                bar: 54,
               },
             ].map((tile, idx) => {
               const Icon = tile.icon;
               return (
                 <motion.div
                   key={tile.label}
-                  initial={{ opacity: 0, y: 14 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.35, delay: idx * 0.05 }}
-                  whileHover={{ y: -3 }}
+                  initial={{ opacity: 0, y: 20, scale: 0.96 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: false, amount: 0.15 }}
+                  transition={{ duration: 0.4, delay: idx * 0.06 }}
+                  whileHover={{ y: -4, scale: 1.015 }}
                   className="h-full"
                 >
                   <GlowBorderCard
                     width="100%"
+                    height="100%"
                     aspectRatio="auto"
                     borderRadius="22px"
                     borderWidth="2px"
@@ -722,52 +827,80 @@ export default function App() {
                       "#991b1b",
                       "#8B0D1A",
                     ]}
-                    className="h-full !block !bg-[#120b0c]/95 border border-[#8B0D1A]/35 shadow-[0_12px_32px_rgba(0,0,0,0.55)] [&>div:last-child]:block [&>div:last-child]:p-5"
+                    className="h-full !block !bg-[#11090b]/95 border border-[#8B0D1A]/35 shadow-[0_12px_32px_rgba(0,0,0,0.55)] [&>div:last-child]:flex [&>div:last-child]:h-full [&>div:last-child]:flex-col [&>div:last-child]:justify-between [&>div:last-child]:p-5"
                   >
-                    <div className="mb-2 flex items-center justify-between text-xs text-stone-400">
-                      <span>{tile.label}</span>
-                      <Icon className="h-4 w-4 text-red-400" />
-                    </div>
-                    <div className="font-display heist-stat-num text-3xl font-semibold tabular-nums">
-                      <AnimatedNumber value={tile.num} />
-                      {tile.suffix}
-                    </div>
-                    {tile.label === "Servers Joined (Live)" && (stats.totalMembers ?? 0) > 0 && (
-                      <div className="mt-1 text-[11px] text-stone-400 tabular-nums">
-                        {(stats.totalMembers ?? 0).toLocaleString()} members tracked
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-[#8B0D1A]/20 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-red-200">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />
+                        {tile.tag}
+                      </span>
+                      <div className="grid h-7 w-7 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-red-400">
+                        <Icon className="h-3.5 w-3.5" />
                       </div>
-                    )}
+                    </div>
+
+                    <div>
+                      <div className="text-xs font-medium text-stone-400">{tile.label}</div>
+                      <div className="font-display heist-stat-num mt-0.5 text-3xl font-semibold tabular-nums">
+                        <AnimatedNumber value={tile.num} />
+                        {tile.suffix}
+                      </div>
+                    </div>
+
+                    <div className="mt-3">
+                      <div className="mb-1.5 text-[11px] text-stone-400 tabular-nums">
+                        {tile.sub}
+                      </div>
+                      <div className="h-1 overflow-hidden rounded-full bg-white/[0.07]">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          whileInView={{ width: `${tile.bar}%` }}
+                          viewport={{ once: false }}
+                          transition={{ duration: 0.75, delay: idx * 0.08 }}
+                          className="h-full rounded-full bg-gradient-to-r from-[#8B0D1A] via-[#dc2626] to-[#fca5a5]"
+                        />
+                      </div>
+                    </div>
                   </GlowBorderCard>
                 </motion.div>
               );
             })}
           </div>
 
-          {/* Animated Performance Bars */}
-          <div className="heist-card relative overflow-hidden rounded-[24px] p-6">
+          {/* Animated System Performance Telemetry Grid */}
+          <div className="heist-card relative overflow-hidden rounded-[24px] p-5 sm:p-6">
             <BorderBeam size={240} duration={11} borderWidth={1.5} colorFrom="#dc2626" colorTo="#fca5a5" />
-            <div className="mb-4 flex items-center justify-between text-xs text-stone-400">
-              <span className="font-medium text-[#F5F2ED]">
-                System Performance &amp; Health
-              </span>
-              <span className="font-mono text-[11px]">
-                Updated {new Date(stats.timestamp).toLocaleTimeString()}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Zap className="h-4 w-4 text-red-400" />
+                <span className="text-xs font-semibold tracking-wide text-[#F5F2ED] uppercase">
+                  System Performance &amp; Health
+                </span>
+              </div>
+              <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] text-stone-400">
+                Synced {new Date(stats.timestamp).toLocaleTimeString()}
               </span>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {perfMetrics.map((m) => (
-                <div key={m.label}>
-                  <div className="mb-1.5 flex items-center justify-between text-xs">
-                    <span className="text-stone-300">{m.label}</span>
-                    <span className="font-mono text-red-300 tabular-nums">{m.value}</span>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {perfMetrics.map((m, i) => (
+                <div
+                  key={m.label}
+                  className="rounded-2xl border border-white/[0.07] bg-black/35 p-3.5 transition-colors hover:border-red-500/35"
+                >
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <span className="inline-flex items-center gap-2 text-stone-300">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                      {m.label}
+                    </span>
+                    <span className="font-mono font-semibold text-red-300 tabular-nums">{m.value}</span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
                     <motion.div
                       initial={{ width: 0 }}
                       whileInView={{ width: `${m.pct}%` }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-                      className="h-full rounded-full bg-gradient-to-r from-[#8B0D1A] to-[#ef4444]"
+                      viewport={{ once: false }}
+                      transition={{ duration: 0.85, delay: i * 0.08, ease: [0.16, 1, 0.3, 1] }}
+                      className="h-full rounded-full bg-gradient-to-r from-[#8B0D1A] via-[#dc2626] to-[#ef4444]"
                     />
                   </div>
                 </div>
@@ -799,20 +932,20 @@ export default function App() {
           </div>
         </section>
 
-        {/* MODULES GRID (3D Scroll-Dealt CardDeal Deck) */}
+        {/* MODULES GRID (3D Scroll-Dealt Bento Architecture Deck) */}
         <section id="section-modules" className="mb-16 scroll-mt-24">
           <div className="relative left-1/2 w-screen -translate-x-1/2">
             <CardDeal
               cards={moduleDealCards}
               columns={3}
               aspect={0.62}
-              radius={24}
-              length={2.9}
+              radius={22}
+              length={1.95}
               tint="#dc2626"
               tintInk="#F5F2ED"
               shade="#0B0B0B"
               curl={100}
-              headroom={0.23}
+              headroom={0.28}
               footroom={0.08}
             >
               <div className="absolute inset-0 bg-[#0B0B0B]" />
@@ -826,21 +959,23 @@ export default function App() {
                 <div className="absolute inset-0 bg-[radial-gradient(55%_62%_at_50%_100%,rgba(254,202,202,0.55)_0%,rgba(220,38,38,0.5)_22%,rgba(139,13,26,0.68)_46%,rgba(55,6,12,0.85)_72%,transparent_96%)]" />
               </div>
 
-              <div className="pointer-events-none relative z-10 mx-auto max-w-[1000px] px-6 pt-24">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <span className="heist-eyebrow px-3 py-1 font-medium">Architecture</span>
-                    <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED]">
+              <div className="pointer-events-none relative z-10 mx-auto max-w-[1120px] px-5 pt-28 sm:pt-32 md:pr-24">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
+                      Architecture · 01 — 09
+                    </span>
+                    <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED] sm:text-3xl">
                       Everything your server needs
                     </h2>
                   </div>
-                  <span className="text-xs text-stone-400">
-                    Scroll to deal modules · Move cursor to light grid
+                  <span className="rounded-full border border-white/10 bg-black/50 px-3 py-1 font-mono text-[11px] text-stone-300 backdrop-blur-md">
+                    Scroll to deal deck · Cursor illuminates grid
                   </span>
                 </div>
               </div>
 
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 pb-[4svh] text-center">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 pb-[4svh] text-center md:pr-24">
                 <div
                   style={{
                     opacity: "clamp(0, 1 - (var(--p) - 0.01) * 11, 1)",
@@ -850,7 +985,7 @@ export default function App() {
                 >
                   <p className="font-display text-[clamp(2rem,5vw,3.75rem)] leading-[1.04] font-semibold tracking-tight text-[#F5F2ED]">
                     Nine Core Modules.
-                    <span className="mt-1 block text-red-400/80">Scroll to Deal Them.</span>
+                    <span className="mt-1 block text-red-400/85">Keep Scrolling to Deal.</span>
                   </p>
                 </div>
               </div>
@@ -858,52 +993,122 @@ export default function App() {
           </div>
         </section>
 
-        {/* STRIKE ESCALATION LADDER */}
+        {/* STRIKE ESCALATION LADDER (Interactive Split-Pane Animated Stepper) */}
         <section id="section-strikes" className="mb-16 scroll-mt-24">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <span className="heist-eyebrow px-3 py-1 font-medium">AutoMod</span>
-              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED]">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
+                AutoMod Protocol · 5-Tier Matrix
+              </span>
+              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED] sm:text-3xl">
                 Strike Escalation Ladder
               </h2>
             </div>
-            <span className="text-xs text-stone-400">Click any tier to inspect</span>
+            <span className="font-mono text-xs text-stone-400">Select a strike tier →</span>
           </div>
 
-          <div className="heist-card relative overflow-hidden rounded-[24px] p-4 sm:p-6">
-            <BorderBeam size={220} duration={12} delay={5} borderWidth={1.5} colorFrom="#dc2626" colorTo="#fca5a5" />
-            {STRIKE_LADDER.map((tier) => {
-              const active = selectedStrike === tier.tier;
-              return (
-                <button
-                  key={tier.badge}
-                  type="button"
-                  onClick={() => setSelectedStrike(tier.tier)}
-                  className={`mb-1.5 flex w-full flex-col gap-2 rounded-2xl px-4 py-3 text-left transition last:mb-0 ${
-                    active ? "bg-[#8B0D1A]/20 ring-1 ring-red-500/40" : "hover:bg-white/[0.03]"
-                  }`}
-                >
-                  <div className="flex w-full items-center gap-4">
-                    <span
-                      className={`min-w-[82px] rounded-full border px-2.5 py-1 text-center text-[11px] font-semibold tabular-nums ${tier.badgeClass}`}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="heist-card relative overflow-hidden rounded-[24px] p-3 lg:col-span-7">
+              <BorderBeam size={200} duration={12} delay={5} borderWidth={1.5} colorFrom="#dc2626" colorTo="#fca5a5" />
+              <div className="flex flex-col gap-1.5">
+                {STRIKE_LADDER.map((tier) => {
+                  const active = selectedStrike === tier.tier;
+                  return (
+                    <button
+                      key={tier.badge}
+                      type="button"
+                      onClick={() => setSelectedStrike(tier.tier)}
+                      className={`relative flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition ${
+                        active ? "text-[#F5F2ED]" : "text-stone-300 hover:bg-white/[0.04]"
+                      }`}
                     >
-                      {tier.badge}
-                    </span>
-                    <div className="flex-1">
-                      <div className="text-sm font-semibold text-[#F5F2ED]">{tier.title}</div>
-                      <div className="text-xs text-stone-400">{tier.desc}</div>
-                    </div>
-                  </div>
-                  {active && (
-                    <div className="pl-[98px] text-xs text-red-300">{tier.detail}</div>
-                  )}
-                </button>
-              );
-            })}
+                      {active && (
+                        <motion.span
+                          layoutId="strike-active-bg"
+                          transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                          className="absolute inset-0 rounded-2xl border border-red-500/45 bg-[#8B0D1A]/25"
+                        />
+                      )}
+                      <div className="relative z-10 flex items-center gap-3.5">
+                        <span
+                          className={`min-w-[82px] rounded-full border px-2.5 py-1 text-center font-mono text-[11px] font-semibold tabular-nums ${tier.badgeClass}`}
+                        >
+                          {tier.badge}
+                        </span>
+                        <div>
+                          <div className="text-sm font-semibold">{tier.title}</div>
+                          <div className="text-xs text-stone-400">{tier.desc}</div>
+                        </div>
+                      </div>
+                      <ChevronRight
+                        className={`relative z-10 h-4 w-4 transition-transform ${
+                          active ? "translate-x-0.5 text-red-400" : "text-stone-600"
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="heist-card relative flex flex-col justify-between overflow-hidden rounded-[24px] p-6 lg:col-span-5">
+              <BorderBeam size={180} duration={10} delay={2} borderWidth={1.5} colorFrom="#ef4444" colorTo="#8B0D1A" />
+              <AnimatePresence mode="wait">
+                {(() => {
+                  const current =
+                    STRIKE_LADDER.find((s) => s.tier === selectedStrike) ?? STRIKE_LADDER[0];
+                  return (
+                    <motion.div
+                      key={current.tier}
+                      initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -12, scale: 0.98 }}
+                      transition={{ duration: 0.25 }}
+                      className="flex h-full flex-col justify-between gap-5"
+                    >
+                      <div>
+                        <div className="mb-3 flex items-center justify-between">
+                          <span
+                            className={`rounded-full border px-3 py-1 font-mono text-xs font-semibold ${current.badgeClass}`}
+                          >
+                            {current.badge} / Tier {current.tier}
+                          </span>
+                          <span className="font-mono text-[11px] text-red-300">
+                            Severity {current.tier * 20}%
+                          </span>
+                        </div>
+                        <h3 className="font-display mb-2 text-2xl font-semibold text-[#F5F2ED]">
+                          {current.title}
+                        </h3>
+                        <p className="text-sm leading-relaxed text-stone-300">{current.detail}</p>
+                      </div>
+
+                      <div className="space-y-3 border-t border-white/10 pt-4">
+                        <div className="flex items-center justify-between text-[11px] text-stone-400">
+                          <span>Escalation Pressure</span>
+                          <span className="font-mono text-red-300">Stage {current.tier} of 5</span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-white/[0.07]">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${current.tier * 20}%` }}
+                            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                            className="h-full rounded-full bg-gradient-to-r from-[#8B0D1A] via-[#dc2626] to-[#fca5a5]"
+                          />
+                        </div>
+                        <div className="rounded-xl border border-white/10 bg-black/45 px-3 py-2 font-mono text-[11px] text-stone-400">
+                          $warn @user &quot;{current.title.toLowerCase()}&quot; · Encrypted audit
+                        </div>
+                      </div>
+                    </motion.div>
+                  );
+                })()}
+              </AnimatePresence>
+            </div>
           </div>
         </section>
 
-        {/* 16-CATEGORY $ COMMANDS BROWSER (CardDeal Spotlight + Interactive Animated Grid) */}
+        {/* 16-CATEGORY $ COMMANDS BROWSER (Terminal Flagship Deck + Interactive Spotlight Explorer) */}
         <section id="section-commands" className="mb-16 scroll-mt-24">
           <div className="relative left-1/2 mb-10 w-screen -translate-x-1/2">
             <CardDeal
@@ -912,12 +1117,12 @@ export default function App() {
               columns={3}
               aspect={0.62}
               radius={22}
-              length={2.3}
+              length={1.75}
               tint="#dc2626"
               tintInk="#F5F2ED"
               shade="#0B0B0B"
               curl={95}
-              headroom={0.24}
+              headroom={0.28}
               footroom={0.08}
             >
               <div className="absolute inset-0 bg-[#0B0B0B]" />
@@ -931,21 +1136,21 @@ export default function App() {
                 <div className="absolute inset-0 bg-[radial-gradient(55%_62%_at_50%_100%,rgba(254,202,202,0.5)_0%,rgba(220,38,38,0.45)_24%,rgba(139,13,26,0.65)_48%,rgba(55,6,12,0.85)_74%,transparent_96%)]" />
               </div>
 
-              <div className="pointer-events-none relative z-10 mx-auto max-w-[1000px] px-6 pt-24">
+              <div className="pointer-events-none relative z-10 mx-auto max-w-[1120px] px-5 pt-28 sm:pt-32 md:pr-24">
                 <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
                   485 Commands · 16 Categories · $ Prefix
                 </span>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-3xl font-semibold tracking-tight text-[#F5F2ED]">
-                    Commands
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED] sm:text-3xl">
+                    Flagship Command Deck
                   </h2>
-                  <span className="text-xs text-stone-400">
-                    Scroll to deal flagship commands · Filter all 485 below
+                  <span className="rounded-full border border-white/10 bg-black/50 px-3 py-1 font-mono text-[11px] text-stone-300 backdrop-blur-md">
+                    Dealt deck ({cmdCat.toUpperCase()}) · Full explorer below
                   </span>
                 </div>
               </div>
 
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 pb-[4svh] text-center">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 pb-[4svh] text-center md:pr-24">
                 <div
                   style={{
                     opacity: "clamp(0, 1 - (var(--p) - 0.01) * 11, 1)",
@@ -955,7 +1160,7 @@ export default function App() {
                 >
                   <p className="font-display text-[clamp(2rem,5vw,3.5rem)] leading-[1.04] font-semibold tracking-tight text-[#F5F2ED]">
                     485 Commands, Ready.
-                    <span className="mt-1 block text-red-400/80">Scroll to Deal Deck.</span>
+                    <span className="mt-1 block text-red-400/85">Keep Scrolling to Deal.</span>
                   </p>
                 </div>
               </div>
@@ -965,10 +1170,10 @@ export default function App() {
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
-                Live Command Explorer · Click Any Card to Copy
+                Command Matrix · {filteredCommands.length} Shown
               </span>
-              <h3 className="font-display text-xl font-semibold tracking-tight text-[#F5F2ED]">
-                All {CATEGORIES.find((c) => c.id === cmdCat)?.label ?? "Commands"}
+              <h3 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED]">
+                All {CATEGORIES.find((c) => c.id === cmdCat)?.label ?? "Commands"} Commands
               </h3>
             </div>
 
@@ -979,8 +1184,18 @@ export default function App() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search $ commands across 16 categories…"
-                className="w-full rounded-[14px] border border-[#8B0D1A]/45 bg-[#120c0d]/80 py-2.5 pr-4 pl-10 text-xs text-[#F5F2ED] placeholder:text-stone-500 focus:border-red-500 focus:outline-none"
+                className="w-full rounded-[14px] border border-[#8B0D1A]/45 bg-[#120c0d]/85 py-2.5 pr-9 pl-10 text-xs text-[#F5F2ED] placeholder:text-stone-500 focus:border-red-500 focus:outline-none"
               />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearch("")}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-stone-400 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -1003,80 +1218,61 @@ export default function App() {
             ))}
           </div>
 
-          {/* 3-Column 3D-Curl Animated Command Cards with LightBeam Copy Buttons */}
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 [perspective:1100px]">
+          {/* Redesigned Terminal Spotlight Bento Cards with Live Animations */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filteredCommands.map((item, idx) => {
               const isCopied = copiedCmd === item.cmd;
-              const fromLeft = idx % 3 === 0;
               return (
-                <motion.div
-                  key={item.cmd}
-                  layout
-                  initial={{
-                    opacity: 0,
-                    y: 44,
-                    rotateX: 18,
-                    rotateY: fromLeft ? -22 : 22,
-                    rotateZ: fromLeft ? -6 : 6,
-                    scale: 0.94,
-                  }}
-                  whileInView={{
-                    opacity: 1,
-                    y: 0,
-                    rotateX: 0,
-                    rotateY: 0,
-                    rotateZ: 0,
-                    scale: 1,
-                  }}
-                  viewport={{ once: true, amount: 0.12 }}
-                  whileHover={{ y: -4, rotateX: 2 }}
-                  transition={{
-                    duration: 0.45,
-                    delay: (idx % 6) * 0.04,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
-                  className="heist-card flex flex-col justify-between rounded-[22px] p-5 [transform-style:preserve-3d]"
+                <SpotlightMotionCard
+                  key={`${cmdCat}-${item.cmd}`}
+                  delay={(idx % 6) * 0.04}
+                  className="flex flex-col justify-between rounded-[22px] p-0"
                 >
-                  <div>
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="font-mono text-sm font-semibold text-[#F5F2ED]">
+                  {/* Top terminal bar */}
+                  <div className="flex items-center justify-between border-b border-white/[0.08] bg-black/45 px-4 py-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_8px_#dc2626]" />
+                      <span className="truncate font-mono text-[13px] font-semibold text-[#F5F2ED]">
                         {item.cmd}
                       </span>
-                      {item.tier && (
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold tracking-wider uppercase ${tierBadgeClass(
-                            item.tier
-                          )}`}
-                        >
-                          {item.tier}
-                        </span>
-                      )}
                     </div>
-                    <p className="mb-4 text-xs leading-relaxed text-stone-400">
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold tracking-wider uppercase ${tierBadgeClass(
+                        item.tier
+                      )}`}
+                    >
+                      {item.tier || item.cat}
+                    </span>
+                  </div>
+
+                  {/* Body with crimson accent line */}
+                  <div className="flex-1 px-4 py-3.5">
+                    <p className="border-l-2 border-[#8B0D1A]/75 pl-3 text-xs leading-relaxed text-stone-300">
                       {item.desc}
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 border-t border-white/[0.07] pt-3">
+                  {/* Bottom argument syntax & copy strip */}
+                  <div className="flex items-center justify-between gap-2 border-t border-dashed border-white/[0.08] bg-black/25 px-4 py-2.5">
                     <div className="flex flex-wrap gap-1">
                       {item.args.length > 0 ? (
                         item.args.map((arg) => (
                           <span
                             key={arg}
-                            className="rounded-lg border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-stone-300"
+                            className="rounded-md border border-red-500/25 bg-[#8B0D1A]/15 px-2 py-0.5 font-mono text-[10px] text-red-200"
                           >
-                            {arg}
+                            &lt;{arg}&gt;
                           </span>
                         ))
                       ) : (
-                        <span className="text-[10px] text-stone-500">no args</span>
+                        <span className="font-mono text-[10px] text-stone-500">no args</span>
                       )}
                     </div>
 
                     <LightBeamButton
                       type="button"
                       onClick={() => copyCommand(item.cmd)}
-                      className="px-3 py-1 text-[11px]"
+                      className="shrink-0 px-3 py-1 text-[11px]"
                     >
                       {isCopied ? (
                         <>
@@ -1091,7 +1287,7 @@ export default function App() {
                       )}
                     </LightBeamButton>
                   </div>
-                </motion.div>
+                </SpotlightMotionCard>
               );
             })}
           </div>

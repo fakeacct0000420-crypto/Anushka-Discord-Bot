@@ -71,12 +71,12 @@ const TextRoll: React.FC<{
     <motion.span
       initial="initial"
       whileHover="hovered"
-      className={cn("relative inline-block overflow-hidden align-middle", className)}
-      style={{
-        lineHeight: 1.15,
-      }}
+      className={cn(
+        "relative inline-grid overflow-hidden whitespace-nowrap align-middle leading-none",
+        className,
+      )}
     >
-      <span className="block">
+      <span className="col-start-1 row-start-1 inline-flex">
         {children.split("").map((l, i) => {
           const delay = center
             ? STAGGER * Math.abs(i - (children.length - 1) / 2)
@@ -87,12 +87,15 @@ const TextRoll: React.FC<{
               variants={{
                 initial: {
                   y: 0,
+                  opacity: 1,
                 },
                 hovered: {
-                  y: "-120%",
+                  y: "-145%",
+                  opacity: 0,
                 },
               }}
               transition={{
+                duration: 0.28,
                 ease: "easeInOut",
                 delay,
               }}
@@ -104,7 +107,10 @@ const TextRoll: React.FC<{
           );
         })}
       </span>
-      <span aria-hidden="true" className="pointer-events-none absolute inset-0 block">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none col-start-1 row-start-1 inline-flex"
+      >
         {children.split("").map((l, i) => {
           const delay = center
             ? STAGGER * Math.abs(i - (children.length - 1) / 2)
@@ -114,13 +120,16 @@ const TextRoll: React.FC<{
             <motion.span
               variants={{
                 initial: {
-                  y: "120%",
+                  y: "145%",
+                  opacity: 0,
                 },
                 hovered: {
                   y: 0,
+                  opacity: 1,
                 },
               }}
               transition={{
+                duration: 0.28,
                 ease: "easeInOut",
                 delay,
               }}
