@@ -81,7 +81,7 @@ const Letter = memo(function Letter({
             }}
             className="inline-block"
         >
-            {char}
+            {char === " " ? "\u00A0" : char}
         </motion.span>
     )
 })
@@ -163,7 +163,7 @@ export function FlipFadeText({
     const currentWord = useMemo(() => words[index], [words, index])
 
     return (
-        <div className={cn("flex items-center justify-center min-h-[200px]", className)}>
+        <div className={cn("flex items-center justify-center min-h-0", className)}>
             <div className="relative flex items-center justify-center" style={{ perspective: "1000px" }}>
                 <AnimatePresence mode="wait">
                     <Word

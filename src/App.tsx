@@ -543,7 +543,7 @@ export default function App() {
                       : "text-stone-400 hover:bg-white/[0.05] hover:text-[#F5F2ED]"
                   }`}
                 >
-                  <TextRoll className="py-0.5">{t.label}</TextRoll>
+                  <TextRoll>{t.label}</TextRoll>
                 </button>
               );
             })}
@@ -555,7 +555,7 @@ export default function App() {
               className="ml-1 inline-flex"
             >
               <LightBeamButton type="button" className="px-4 py-1.5 text-xs">
-                <TextRoll className="py-0.5">Invite</TextRoll>
+                <TextRoll>Invite</TextRoll>
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </LightBeamButton>
             </a>
@@ -598,7 +598,8 @@ export default function App() {
               letterDuration={0.45}
               staggerDelay={0.05}
               exitStaggerDelay={0.03}
-              textClassName="font-mono text-[11px] md:text-xs font-semibold tracking-[0.22em] text-red-300"
+              className="min-h-0"
+              textClassName="font-mono text-[11px] md:text-xs font-semibold tracking-[0.22em] text-red-300 whitespace-nowrap"
             />
           </div>
 
@@ -622,7 +623,7 @@ export default function App() {
               className="inline-flex"
             >
               <LightBeamButton type="button">
-                <TextRoll className="py-0.5">Invite to Discord</TextRoll>
+                <TextRoll>Invite to Discord</TextRoll>
                 <ArrowUpRight className="h-4 w-4" />
               </LightBeamButton>
             </a>
@@ -633,7 +634,7 @@ export default function App() {
               onClick={() => scrollToSection("commands")}
             >
               <Terminal className="h-4 w-4 text-red-400" />
-              <TextRoll className="py-0.5">View $ Commands</TextRoll>
+              <TextRoll>View $ Commands</TextRoll>
             </LightBeamButton>
           </div>
         </motion.div>
@@ -699,6 +700,7 @@ export default function App() {
                   viewport={{ once: true, amount: 0.2 }}
                   transition={{ duration: 0.35, delay: idx * 0.05 }}
                   whileHover={{ y: -3 }}
+                  className="h-full"
                 >
                   <GlowBorderCard
                     width="100%"
@@ -720,7 +722,7 @@ export default function App() {
                       "#991b1b",
                       "#8B0D1A",
                     ]}
-                    className="!block !bg-[#120b0c]/95 border border-[#8B0D1A]/35 shadow-[0_12px_32px_rgba(0,0,0,0.55)] [&>div:last-child]:block [&>div:last-child]:p-5"
+                    className="h-full !block !bg-[#120b0c]/95 border border-[#8B0D1A]/35 shadow-[0_12px_32px_rgba(0,0,0,0.55)] [&>div:last-child]:block [&>div:last-child]:p-5"
                   >
                     <div className="mb-2 flex items-center justify-between text-xs text-stone-400">
                       <span>{tile.label}</span>

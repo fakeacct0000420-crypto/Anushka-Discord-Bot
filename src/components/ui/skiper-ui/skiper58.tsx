@@ -71,12 +71,12 @@ const TextRoll: React.FC<{
     <motion.span
       initial="initial"
       whileHover="hovered"
-      className={cn("relative block overflow-hidden", className)}
+      className={cn("relative inline-block overflow-hidden align-middle", className)}
       style={{
-        lineHeight: 0.75,
+        lineHeight: 1.15,
       }}
     >
-      <div>
+      <span className="block">
         {children.split("").map((l, i) => {
           const delay = center
             ? STAGGER * Math.abs(i - (children.length - 1) / 2)
@@ -89,7 +89,7 @@ const TextRoll: React.FC<{
                   y: 0,
                 },
                 hovered: {
-                  y: "-100%",
+                  y: "-120%",
                 },
               }}
               transition={{
@@ -103,8 +103,8 @@ const TextRoll: React.FC<{
             </motion.span>
           );
         })}
-      </div>
-      <div className="absolute inset-0">
+      </span>
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 block">
         {children.split("").map((l, i) => {
           const delay = center
             ? STAGGER * Math.abs(i - (children.length - 1) / 2)
@@ -114,7 +114,7 @@ const TextRoll: React.FC<{
             <motion.span
               variants={{
                 initial: {
-                  y: "100%",
+                  y: "120%",
                 },
                 hovered: {
                   y: 0,
@@ -131,7 +131,7 @@ const TextRoll: React.FC<{
             </motion.span>
           );
         })}
-      </div>
+      </span>
     </motion.span>
   );
 };
