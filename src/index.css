@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@custom-variant dark (&:is(.dark *));
+
 /* ───────────────────────── Browser Surfaces & Heist Theme ───────────────────────── */
 @layer base {
   html {
@@ -662,4 +664,114 @@
   animation: spinSlow 11s linear infinite;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   user-select: none;
+}
+
+@theme inline {
+  --color-vng-primary: var(--vng-primary);
+  --color-vng-secondary: var(--vng-secondary);
+  --color-vng-danger: var(--vng-danger);
+  --color-vng-success: var(--vng-success);
+  --color-vng-warning: var(--vng-warning);
+  --radius-sm: var(--vng-radius-sm);
+  --radius-md: var(--vng-radius-md);
+  --radius-lg: var(--vng-radius-lg);
+  --ring: var(--ring);
+  --destructive: var(--destructive);
+  --secondary-foreground: var(--secondary-foreground);
+  --secondary: var(--secondary);
+  --primary-foreground: var(--primary-foreground);
+  --primary: var(--primary);
+  --border: var(--border);
+  --foreground: var(--foreground);
+  --background: var(--background);
+  --vng-transition-speed-slow: var(--vng-transition-speed-slow);
+  --vng-transition-speed: var(--vng-transition-speed);
+  --vng-space-lg: var(--vng-space-lg);
+  --vng-space-md: var(--vng-space-md);
+  --vng-space-sm: var(--vng-space-sm);
+  --vng-space-xs: var(--vng-space-xs);
+  --vng-radius-lg: var(--vng-radius-lg);
+  --vng-radius-md: var(--vng-radius-md);
+  --vng-radius-sm: var(--vng-radius-sm);
+  --color-vng-secondary-foreground: var(--vng-secondary-foreground);
+  --color-vng-primary-foreground: var(--vng-primary-foreground);
+  --color-vng-primary-hover: var(--vng-primary-hover);
+  --color-vng-border: var(--vng-border);
+  --color-vng-foreground: var(--vng-foreground);
+  --color-vng-background: var(--vng-background);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root,
+.dark {
+  --vng-background: #0B0B0B;
+  --vng-foreground: #F5F2ED;
+  --vng-border: rgba(139, 13, 26, 0.35);
+  --vng-primary: #dc2626;
+  --vng-primary-hover: #ef4444;
+  --vng-primary-foreground: #F5F2ED;
+  --vng-secondary: #160c0e;
+  --vng-secondary-foreground: #F5F2ED;
+  --vng-danger: #dc2626;
+  --vng-success: #16a34a;
+  --vng-warning: #eab308;
+  --vng-radius-sm: 8px;
+  --vng-radius-md: 14px;
+  --vng-radius-lg: 22px;
+  --vng-space-xs: 0.5rem;
+  --vng-space-sm: 0.75rem;
+  --vng-space-md: 1rem;
+  --vng-space-lg: 2rem;
+  --vng-transition-speed: 180ms;
+  --vng-transition-speed-slow: calc(var(--vng-transition-speed) * 2);
+  --background: var(--vng-background);
+  --foreground: var(--vng-foreground);
+  --border: var(--vng-border);
+  --primary: var(--vng-primary);
+  --primary-foreground: var(--vng-primary-foreground);
+  --secondary: var(--vng-secondary);
+  --secondary-foreground: var(--vng-secondary-foreground);
+  --destructive: var(--vng-danger);
+  --ring: var(--vng-primary);
+  --radius: var(--vng-radius-lg);
+}
+
+@property --glow-a {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes glow-rotate {
+  to {
+    --glow-a: 360deg;
+  }
+}
+
+@keyframes border-beam {
+  100% {
+    offset-distance: 100%;
+  }
+}
+
+.glow-conic {
+  border-color: transparent;
+  background: conic-gradient(
+      from var(--glow-a, 0deg),
+      var(--glow-color-1, #8B0D1A),
+      var(--glow-color-2, #dc2626),
+      var(--glow-color-3, #ef4444),
+      var(--glow-color-4, #dc2626),
+      var(--glow-color-5, #8B0D1A),
+      var(--glow-color-6, #450a0a),
+      var(--glow-color-7, #b91c1c),
+      var(--glow-color-8, #ef4444),
+      var(--glow-color-9, #991b1b),
+      var(--glow-color-10, #8B0D1A)
+    )
+    border-box;
+  animation: glow-rotate var(--glow-animation-duration, 4s) linear infinite;
 }

@@ -24,8 +24,14 @@ import {
   X,
 } from "lucide-react";
 import MorphOrb from "@/components/ui/ai-thiking-orb-and-input";
+import { BorderBeam } from "@/components/ui/border-beam";
 import { CardDeal, type DealCard } from "@/components/ui/card-deal";
+import { FlipFadeText } from "@/components/ui/flip-fade-text";
+import { GlowBorderCard } from "@/components/ui/glow-border-card";
 import { LightBeamButton } from "@/components/ui/light-beam-button";
+import { LightLines } from "@/components/ui/light-lines";
+import { ScrollConvergeText } from "@/components/ui/skiper-ui/skiper31";
+import { TextRoll } from "@/components/ui/skiper-ui/skiper58";
 import { DeveloperConsole } from "@/components/DeveloperConsole";
 import {
   CATEGORIES,
@@ -463,6 +469,9 @@ export default function App() {
     return "text-red-300 border-red-500/30 bg-[#8B0D1A]/20";
   };
 
+  const navContainerRef = useRef<HTMLElement>(null);
+  const [navSpotX, setNavSpotX] = useState<number | null>(null);
+
   const perfMetrics = [
     { label: "Gateway Availability", value: `${stats.uptimePercent}%`, pct: 99.98 },
     {
@@ -476,13 +485,29 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#0B0B0B] text-[#F5F2ED]">
-      {/* FLOATING BLACK & CRIMSON GLASS NAV PILL */}
+      {/* FLOATING BLACK & CRIMSON GLASS NAV PILL (Spotlight + TextRoll) */}
       <header className="sticky top-4 z-50 mx-auto max-w-[1060px] px-4">
         <nav
+          ref={navContainerRef}
           aria-label="Primary navigation"
-          className="glass-dock flex flex-wrap items-center justify-between gap-3 rounded-full px-4 py-2"
+          onMouseMove={(e) => {
+            const rect = navContainerRef.current?.getBoundingClientRect();
+            if (rect) setNavSpotX(e.clientX - rect.left);
+          }}
+          onMouseLeave={() => setNavSpotX(null)}
+          style={{ "--nav-spot-x": `${navSpotX ?? 0}px` } as React.CSSProperties}
+          className="glass-dock relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-full px-4 py-2"
         >
-          <div className="flex items-center gap-3">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+            style={{
+              opacity: navSpotX !== null ? 1 : 0,
+              background:
+                "radial-gradient(150px circle at var(--nav-spot-x, 50%) 100%, rgba(220,38,38,0.22) 0%, transparent 65%)",
+            }}
+          />
+          <div className="relative z-10 flex items-center gap-3">
             <div className="h-8 w-8 overflow-hidden rounded-full border border-red-500/60">
               <img src="/avatar.jpg" alt="Anushka" className="h-full w-full object-cover" />
             </div>
@@ -495,7 +520,7 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="relative z-10 flex items-center gap-1">
             {(
               [
                 { id: "overview", label: "Overview" },
@@ -518,7 +543,7 @@ export default function App() {
                       : "text-stone-400 hover:bg-white/[0.05] hover:text-[#F5F2ED]"
                   }`}
                 >
-                  {t.label}
+                  <TextRoll className="py-0.5">{t.label}</TextRoll>
                 </button>
               );
             })}
@@ -530,7 +555,7 @@ export default function App() {
               className="ml-1 inline-flex"
             >
               <LightBeamButton type="button" className="px-4 py-1.5 text-xs">
-                Invite
+                <TextRoll className="py-0.5">Invite</TextRoll>
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </LightBeamButton>
             </a>
@@ -538,11 +563,21 @@ export default function App() {
         </nav>
       </header>
 
-      {/* HERO WITH CRIMSON ORB & WAVE CANVAS */}
+      {/* HERO WITH LIGHT LINES, FLIP-FADE KINETIC TEXT & WAVE CANVAS */}
       <section
         id="section-overview"
-        className="relative flex min-h-[72vh] flex-col items-center justify-center overflow-hidden px-6 pt-20 pb-16 text-center"
+        className="relative flex min-h-[76vh] flex-col items-center justify-center overflow-hidden px-6 pt-20 pb-16 text-center"
       >
+        <LightLines
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-50"
+          gradientFrom="#dc2626"
+          gradientTo="#8B0D1A"
+          lightColor="#fca5a5"
+          lineColor="#dc2626"
+          linesOpacity={0.07}
+          lightsOpacity={0.6}
+          speedMultiplier={1.15}
+        />
         <HeroWaveCanvas />
         <div className="pointer-events-none absolute top-1/2 left-1/2 h-[380px] w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#8B0D1A]/35 blur-[85px]" />
 
@@ -552,8 +587,19 @@ export default function App() {
           transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
           className="relative z-10 mx-auto max-w-3xl"
         >
-          <div className="mx-auto mb-6 h-24 w-24 animate-[pulse-glow_3s_ease-in-out_infinite] overflow-hidden rounded-full border-2 border-red-500/70">
+          <div className="mx-auto mb-5 h-24 w-24 animate-[pulse-glow_3s_ease-in-out_infinite] overflow-hidden rounded-full border-2 border-red-500/70">
             <img src="/avatar.jpg" alt="Anushka" className="h-full w-full object-cover" />
+          </div>
+
+          <div className="mb-4 inline-flex items-center justify-center rounded-full border border-[#8B0D1A]/50 bg-[#120b0c]/85 px-4 py-1.5 backdrop-blur-md">
+            <FlipFadeText
+              words={["LIVE MUSIC", "ANTINUKE 60S", "AUTOMOD", "ECONOMY", "485 COMMANDS"]}
+              interval={2400}
+              letterDuration={0.45}
+              staggerDelay={0.05}
+              exitStaggerDelay={0.03}
+              textClassName="font-mono text-[11px] md:text-xs font-semibold tracking-[0.22em] text-red-300"
+            />
           </div>
 
           <h1 className="font-display mb-4 text-[clamp(36px,6.2vw,60px)] leading-[0.98] font-semibold tracking-[-0.05em] text-[#F5F2ED]">
@@ -576,7 +622,7 @@ export default function App() {
               className="inline-flex"
             >
               <LightBeamButton type="button">
-                Invite to Discord
+                <TextRoll className="py-0.5">Invite to Discord</TextRoll>
                 <ArrowUpRight className="h-4 w-4" />
               </LightBeamButton>
             </a>
@@ -587,7 +633,7 @@ export default function App() {
               onClick={() => scrollToSection("commands")}
             >
               <Terminal className="h-4 w-4 text-red-400" />
-              View $ Commands
+              <TextRoll className="py-0.5">View $ Commands</TextRoll>
             </LightBeamButton>
           </div>
         </motion.div>
@@ -653,28 +699,51 @@ export default function App() {
                   viewport={{ once: true, amount: 0.2 }}
                   transition={{ duration: 0.35, delay: idx * 0.05 }}
                   whileHover={{ y: -3 }}
-                  className="heist-card rounded-[22px] p-5"
                 >
-                  <div className="mb-2 flex items-center justify-between text-xs text-stone-400">
-                    <span>{tile.label}</span>
-                    <Icon className="h-4 w-4 text-red-400" />
-                  </div>
-                  <div className="font-display heist-stat-num text-3xl font-semibold tabular-nums">
-                    <AnimatedNumber value={tile.num} />
-                    {tile.suffix}
-                  </div>
-                  {tile.label === "Servers Joined (Live)" && (stats.totalMembers ?? 0) > 0 && (
-                    <div className="mt-1 text-[11px] text-stone-400 tabular-nums">
-                      {(stats.totalMembers ?? 0).toLocaleString()} members tracked
+                  <GlowBorderCard
+                    width="100%"
+                    aspectRatio="auto"
+                    borderRadius="22px"
+                    borderWidth="2px"
+                    blurAmount="10px"
+                    inset="-2px"
+                    animationDuration={5 + idx}
+                    gradientColors={[
+                      "#8B0D1A",
+                      "#dc2626",
+                      "#ef4444",
+                      "#dc2626",
+                      "#8B0D1A",
+                      "#450a0a",
+                      "#b91c1c",
+                      "#f87171",
+                      "#991b1b",
+                      "#8B0D1A",
+                    ]}
+                    className="!block !bg-[#120b0c]/95 border border-[#8B0D1A]/35 shadow-[0_12px_32px_rgba(0,0,0,0.55)] [&>div:last-child]:block [&>div:last-child]:p-5"
+                  >
+                    <div className="mb-2 flex items-center justify-between text-xs text-stone-400">
+                      <span>{tile.label}</span>
+                      <Icon className="h-4 w-4 text-red-400" />
                     </div>
-                  )}
+                    <div className="font-display heist-stat-num text-3xl font-semibold tabular-nums">
+                      <AnimatedNumber value={tile.num} />
+                      {tile.suffix}
+                    </div>
+                    {tile.label === "Servers Joined (Live)" && (stats.totalMembers ?? 0) > 0 && (
+                      <div className="mt-1 text-[11px] text-stone-400 tabular-nums">
+                        {(stats.totalMembers ?? 0).toLocaleString()} members tracked
+                      </div>
+                    )}
+                  </GlowBorderCard>
                 </motion.div>
               );
             })}
           </div>
 
           {/* Animated Performance Bars */}
-          <div className="heist-card rounded-[24px] p-6">
+          <div className="heist-card relative overflow-hidden rounded-[24px] p-6">
+            <BorderBeam size={240} duration={11} borderWidth={1.5} colorFrom="#dc2626" colorTo="#fca5a5" />
             <div className="mb-4 flex items-center justify-between text-xs text-stone-400">
               <span className="font-medium text-[#F5F2ED]">
                 System Performance &amp; Health
@@ -722,7 +791,8 @@ export default function App() {
             </span>
           </div>
 
-          <div className="heist-card overflow-hidden rounded-[26px]">
+          <div className="heist-card relative overflow-hidden rounded-[26px]">
+            <BorderBeam size={260} duration={13} delay={3} borderWidth={1.5} colorFrom="#ef4444" colorTo="#8B0D1A" />
             <MorphOrb forceMotion onSubmit={handleAskAnushka} minThinkMs={2200} />
           </div>
         </section>
@@ -798,7 +868,8 @@ export default function App() {
             <span className="text-xs text-stone-400">Click any tier to inspect</span>
           </div>
 
-          <div className="heist-card rounded-[24px] p-4 sm:p-6">
+          <div className="heist-card relative overflow-hidden rounded-[24px] p-4 sm:p-6">
+            <BorderBeam size={220} duration={12} delay={5} borderWidth={1.5} colorFrom="#dc2626" colorTo="#fca5a5" />
             {STRIKE_LADDER.map((tier) => {
               const active = selectedStrike === tier.tier;
               return (
@@ -1045,6 +1116,14 @@ export default function App() {
             view="checkout"
             onPaymentRedirect={(msg) => setPaymentAlert(msg)}
             onToast={showToast}
+          />
+        </section>
+
+        {/* SKIPER UI SCROLL-CONVERGING KINETIC TYPOGRAPHY BAND */}
+        <section aria-label="Brand showcase" className="mb-12">
+          <ScrollConvergeText
+            text="ANUSHKA DISCORD BOT"
+            className="font-display text-2xl font-bold tracking-[0.18em] text-[#F5F2ED]/85 sm:text-4xl"
           />
         </section>
 
