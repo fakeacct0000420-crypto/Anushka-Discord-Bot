@@ -732,7 +732,8 @@ export default function App() {
         </motion.div>
       </section>
 
-      <main className="relative z-10 mx-auto max-w-[1120px] px-5 pb-24 md:pr-24">
+      <main className="relative z-10 w-full pb-24">
+        <div className="mx-auto max-w-[1120px] px-5 md:pr-24">
         {/* LIVE DATABASE COUNTER + PERFORMANCE ANALYTICS */}
         <section id="section-analytics" className="mb-16 scroll-mt-24">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -931,10 +932,11 @@ export default function App() {
             <MorphOrb forceMotion onSubmit={handleAskAnushka} minThinkMs={2200} />
           </div>
         </section>
+        </div>
 
         {/* MODULES GRID (3D Scroll-Dealt Bento Architecture Deck) */}
-        <section id="section-modules" className="mb-16 scroll-mt-24">
-          <div className="relative left-1/2 w-screen -translate-x-1/2">
+        <section id="section-modules" className="mb-16 w-full scroll-mt-24">
+          <div className="w-full">
             <CardDeal
               cards={moduleDealCards}
               columns={3}
@@ -994,7 +996,7 @@ export default function App() {
         </section>
 
         {/* STRIKE ESCALATION LADDER (Interactive Split-Pane Animated Stepper) */}
-        <section id="section-strikes" className="mb-16 scroll-mt-24">
+        <section id="section-strikes" className="mx-auto mb-16 max-w-[1120px] scroll-mt-24 px-5 md:pr-24">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
             <div>
               <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
@@ -1109,8 +1111,8 @@ export default function App() {
         </section>
 
         {/* 16-CATEGORY $ COMMANDS BROWSER (Terminal Flagship Deck + Interactive Spotlight Explorer) */}
-        <section id="section-commands" className="mb-16 scroll-mt-24">
-          <div className="relative left-1/2 mb-10 w-screen -translate-x-1/2">
+        <section id="section-commands" className="mb-16 w-full scroll-mt-24">
+          <div className="mb-10 w-full">
             <CardDeal
               key={cmdCat}
               cards={commandDealCards}
@@ -1167,6 +1169,7 @@ export default function App() {
             </CardDeal>
           </div>
 
+          <div className="mx-auto max-w-[1120px] px-5 md:pr-24">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
@@ -1291,8 +1294,10 @@ export default function App() {
               );
             })}
           </div>
+          </div>
         </section>
 
+        <div className="mx-auto max-w-[1120px] px-5 md:pr-24">
         {/* PREMIUM CHECKOUT, RESILIENCE TESTS & OWNER DEVELOPER DASHBOARD */}
         <section id="section-developer" className="mb-16 scroll-mt-24">
           {paymentAlert && (
@@ -1354,6 +1359,7 @@ export default function App() {
             </a>
           </div>
         </footer>
+        </div>
       </main>
 
       {/* RIGHT-SIDE FLOATING TASKBAR */}
