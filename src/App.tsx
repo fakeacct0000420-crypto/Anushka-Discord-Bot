@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import Lenis from "lenis";
 import {
   Shield,
@@ -569,7 +569,14 @@ export default function App() {
   ];
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="relative min-h-screen overflow-x-clip bg-[#0B0B0B] text-[#F5F2ED]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[60] focus:rounded-full focus:bg-[#dc2626] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-[#F5F2ED] focus:ring-2 focus:ring-white"
+      >
+        Skip to content
+      </a>
       {/* FLOATING BLACK & CRIMSON GLASS NAV PILL (Single-Row Spotlight + TextRoll) */}
       <header className="sticky top-4 z-50 mx-auto max-w-[1120px] px-4 md:pr-24">
         <nav
@@ -594,7 +601,7 @@ export default function App() {
           />
           <div className="relative z-10 flex shrink-0 items-center gap-2.5">
             <div className="h-8 w-8 shrink-0 overflow-hidden rounded-full border border-red-500/60">
-              <img src="/avatar.jpg" alt="Anushka" className="h-full w-full object-cover" />
+              <img src="/avatar.jpg" alt="Anushka" width={32} height={32} className="h-full w-full object-cover" />
             </div>
             <span className="font-display text-sm font-semibold tracking-tight text-[#F5F2ED]">
               Anushka
@@ -673,7 +680,7 @@ export default function App() {
           className="relative z-10 mx-auto max-w-3xl"
         >
           <div className="mx-auto mb-5 h-24 w-24 animate-[pulse-glow_3s_ease-in-out_infinite] overflow-hidden rounded-full border-2 border-red-500/70">
-            <img src="/avatar.jpg" alt="Anushka" className="h-full w-full object-cover" />
+            <img src="/avatar.jpg" alt="Anushka" width={96} height={96} className="h-full w-full object-cover" />
           </div>
 
           <div className="mb-5 inline-flex h-8 min-w-[180px] items-center justify-center rounded-full border border-[#8B0D1A]/55 bg-[#120b0c]/90 px-4 backdrop-blur-md">
@@ -732,27 +739,22 @@ export default function App() {
         </motion.div>
       </section>
 
-      <main className="relative z-10 w-full pb-24">
+      <main id="main-content" className="relative z-10 w-full pb-24">
         <div className="mx-auto max-w-[1120px] px-5 md:pr-24">
         {/* LIVE DATABASE COUNTER + PERFORMANCE ANALYTICS */}
         <section id="section-analytics" className="mb-16 scroll-mt-24">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="heist-eyebrow px-3 py-1 font-medium">
-                {stats.dbConnected ? "MongoDB Live" : "Live Telemetry"}
-              </span>
-              <h2 className="font-display flex items-center gap-2 text-2xl font-semibold tracking-tight text-[#F5F2ED]">
-                <Activity className="h-5 w-5 text-red-400" />
-                Live Counter &amp; Performance Analytics
-              </h2>
-            </div>
+            <h2 className="font-display flex items-center gap-2 text-2xl font-semibold tracking-tight text-[#F5F2ED]">
+              <Activity className="h-5 w-5 text-red-400" aria-hidden="true" />
+              Live Telemetry
+            </h2>
 
             <LightBeamButton
               onClick={() => void fetchStats(true)}
               className="px-4 py-1.5 text-xs"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              {refreshing ? "Syncing…" : "Refresh DB"}
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
+              {refreshing ? "Syncing…" : "Sync telemetry"}
             </LightBeamButton>
           </div>
 
@@ -913,13 +915,10 @@ export default function App() {
         {/* INTERACTIVE ASK ANUSHKA ORB */}
         <section className="mb-16">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <span className="heist-eyebrow px-3 py-1 font-medium">Interactive AI</span>
-              <h2 className="font-display flex items-center gap-2 text-xl font-semibold tracking-tight text-[#F5F2ED]">
-                <Sparkles className="h-4 w-4 text-red-400" />
-                Ask Anushka
-              </h2>
-            </div>
+            <h2 className="font-display flex items-center gap-2 text-xl font-semibold tracking-tight text-[#F5F2ED]">
+              <Sparkles className="h-4 w-4 text-red-400" aria-hidden="true" />
+              Ask Anushka
+            </h2>
             <span className="text-xs text-stone-400">
               Type <code className="text-red-300">spotify</code>,{" "}
               <code className="text-red-300">strikes</code>, or{" "}
@@ -998,15 +997,10 @@ export default function App() {
         {/* STRIKE ESCALATION LADDER (Interactive Split-Pane Animated Stepper) */}
         <section id="section-strikes" className="mx-auto mb-16 max-w-[1120px] scroll-mt-24 px-5 md:pr-24">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
-                AutoMod Protocol · 5-Tier Matrix
-              </span>
-              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED] sm:text-3xl">
-                Strike Escalation Ladder
-              </h2>
-            </div>
-            <span className="font-mono text-xs text-stone-400">Select a strike tier →</span>
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED] sm:text-3xl">
+              Strike Escalation
+            </h2>
+            <span className="font-mono text-xs text-stone-400">Select a strike tier</span>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -1110,84 +1104,30 @@ export default function App() {
           </div>
         </section>
 
-        {/* 16-CATEGORY $ COMMANDS BROWSER (Terminal Flagship Deck + Interactive Spotlight Explorer) */}
+        {/* 16-CATEGORY $ COMMANDS BROWSER (Interactive Spotlight Explorer) */}
         <section id="section-commands" className="mb-16 w-full scroll-mt-24">
-          <div className="mb-10 w-full">
-            <CardDeal
-              key={cmdCat}
-              cards={commandDealCards}
-              columns={3}
-              aspect={0.62}
-              radius={22}
-              length={1.75}
-              tint="#dc2626"
-              tintInk="#F5F2ED"
-              shade="#0B0B0B"
-              curl={95}
-              headroom={0.28}
-              footroom={0.08}
-            >
-              <div className="absolute inset-0 bg-[#0B0B0B]" />
-              <div
-                className="pointer-events-none absolute inset-x-[-20%] bottom-0 h-[105svh]"
-                style={{
-                  opacity: "calc(0.08 + var(--form) * 0.92)",
-                  translate: "0 calc((1 - var(--form)) * 18svh)",
-                }}
-              >
-                <div className="absolute inset-0 bg-[radial-gradient(55%_62%_at_50%_100%,rgba(254,202,202,0.5)_0%,rgba(220,38,38,0.45)_24%,rgba(139,13,26,0.65)_48%,rgba(55,6,12,0.85)_74%,transparent_96%)]" />
-              </div>
-
-              <div className="pointer-events-none relative z-10 mx-auto max-w-[1120px] px-5 pt-28 sm:pt-32 md:pr-24">
-                <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
-                  485 Commands · 16 Categories · $ Prefix
-                </span>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED] sm:text-3xl">
-                    Flagship Command Deck
-                  </h2>
-                  <span className="rounded-full border border-white/10 bg-black/50 px-3 py-1 font-mono text-[11px] text-stone-300 backdrop-blur-md">
-                    Dealt deck ({cmdCat.toUpperCase()}) · Full explorer below
-                  </span>
-                </div>
-              </div>
-
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 pb-[4svh] text-center md:pr-24">
-                <div
-                  style={{
-                    opacity: "clamp(0, 1 - (var(--p) - 0.01) * 11, 1)",
-                    translate: "0 calc(clamp(0, var(--p) - 0.01, 0.1) * -60svh)",
-                    filter: "blur(calc(clamp(0, var(--p) - 0.01, 0.1) * 60px))",
-                  }}
-                >
-                  <p className="font-display text-[clamp(2rem,5vw,3.5rem)] leading-[1.04] font-semibold tracking-tight text-[#F5F2ED]">
-                    485 Commands, Ready.
-                    <span className="mt-1 block text-red-400/85">Keep Scrolling to Deal.</span>
-                  </p>
-                </div>
-              </div>
-            </CardDeal>
-          </div>
-
           <div className="mx-auto max-w-[1120px] px-5 md:pr-24">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <span className="heist-eyebrow mb-2 inline-block px-3 py-1 font-medium">
-                Command Matrix · {filteredCommands.length} Shown
-              </span>
-              <h3 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED]">
-                All {CATEGORIES.find((c) => c.id === cmdCat)?.label ?? "Commands"} Commands
-              </h3>
+              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F5F2ED] sm:text-3xl">
+                Command Explorer
+              </h2>
+              <p className="mt-1 text-xs text-stone-400">
+                {filteredCommands.length} shown in {CATEGORIES.find((c) => c.id === cmdCat)?.label ?? "All"} · 485 total
+              </p>
             </div>
 
             <div className="relative w-full sm:w-80">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-500" />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-500" aria-hidden="true" />
               <input
                 type="text"
+                aria-label="Search commands"
+                spellCheck={false}
+                autoComplete="off"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search $ commands across 16 categories…"
-                className="w-full rounded-[14px] border border-[#8B0D1A]/45 bg-[#120c0d]/85 py-2.5 pr-9 pl-10 text-xs text-[#F5F2ED] placeholder:text-stone-500 focus:border-red-500 focus:outline-none"
+                className="w-full rounded-[14px] border border-[#8B0D1A]/45 bg-[#120c0d]/85 py-2.5 pr-9 pl-10 text-xs text-[#F5F2ED] placeholder:text-stone-500 focus-visible:border-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/60"
               />
               {search && (
                 <button
@@ -1274,6 +1214,7 @@ export default function App() {
 
                     <LightBeamButton
                       type="button"
+                      aria-label={`Copy ${item.cmd}`}
                       onClick={() => copyCommand(item.cmd)}
                       className="shrink-0 px-3 py-1 text-[11px]"
                     >
@@ -1302,7 +1243,10 @@ export default function App() {
         <section id="section-developer" className="mb-16 scroll-mt-24">
           {paymentAlert && (
             <div className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-red-500/50 bg-[#8B0D1A]/30 px-5 py-3.5 text-xs text-red-200">
-              <span>⚠️ {paymentAlert}</span>
+              <span className="inline-flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
+                {paymentAlert}
+              </span>
               <button
                 type="button"
                 onClick={() => {
@@ -1501,11 +1445,16 @@ export default function App() {
       </AnimatePresence>
 
       {toast && (
-        <div className="glass-dock fixed bottom-6 left-1/2 z-50 flex animate-[toast-pop_0.2s_ease-out_both] items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-[#F5F2ED]">
-          <Check className="h-3.5 w-3.5 text-emerald-400" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="glass-dock fixed bottom-6 left-1/2 z-50 flex animate-[toast-pop_0.2s_ease-out_both] items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-[#F5F2ED]"
+        >
+          <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
           <span>{toast}</span>
         </div>
       )}
     </div>
+    </MotionConfig>
   );
 }
